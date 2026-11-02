@@ -138,6 +138,34 @@ for (let i = 0; i < 2000; i++) {
   if (r.winner.id === '202') bobur++
 }
 check('ehtimol imkoniyatga mutanosib (Aziza 3 imk. ≈ 3× Bobur)', aziza / bobur > 2.4 && aziza / bobur < 3.8, { aziza, bobur })
+// Bosqichli tanlov: 1 — reyting 1-o'rni aniq, 2 — TOP-3 (avval yutgansiz), 3 — TOP-100
+// Reyting: Aziza (3) → Bobur → Jasur → Do'st1 → Do'st2 (teng ochkoda kim oldin kelgan)
+const cfg = g.__data['giveaways/current'].config
+await giveawaySave(admin, { ...cfg, rounds: [{ mode: 'top' }, { mode: 'draw', pool: 3 }, { mode: 'draw', pool: 100 }] })
+check('bosqichlar saqlandi, g‘oliblar soni = bosqichlar', g.__data['giveaways/current'].config.rounds?.length === 3 && g.__data['giveaways/current'].config.winners === 3, g.__data['giveaways/current'].config)
+threw = ''
+try { await giveawaySave(admin, { ...cfg, rounds: [{ mode: 'draw', pool: 0 }] }) } catch (e) { threw = (e as Error).message }
+check('TOP soni 0 — saqlanmaydi', threw.includes('TOP'), threw)
+let second = new Set<string>(), firstOk = true
+for (let i = 0; i < 300; i++) {
+  g.__data['giveaways/current'].draws = []
+  const r1 = await giveawayDraw(admin)
+  if (r1.winner.id !== '101' || r1.mode !== 'top' || r1.winner.rank !== 1) firstOk = false
+  const r2 = await giveawayDraw(admin)
+  second.add(r2.winner.id)
+}
+check('barabanda ochko ham bor (bo‘lak kattaligi), 1-sovg‘ada faqat g‘olib', (await (async () => { g.__data['giveaways/current'].draws = []; const a = await giveawayDraw(admin); const b = await giveawayDraw(admin); return a.wheel.length === 1 && b.wheel.length === 2 && b.wheel.every((w: any) => w.tickets === 1) })()))
+check('1-sovg‘a har doim reyting 1-o‘rniga (barabansiz)', firstOk)
+check('2-sovg‘a faqat TOP-3 dan, 1-o‘rin chiqib ketgan', second.size === 2 && second.has('202') && second.has('303'), [...second])
+const r3 = await giveawayDraw(admin)
+const got = g.__data['giveaways/current'].draws
+check('3-sovg‘a TOP-100 dan, takrorlanmaydi', r3.mode === 'draw' && new Set(got.map((d: any) => d.id)).size === 3 && got[2].pool === 100, got)
+threw = ''
+try { await giveawayDraw(admin) } catch (e) { threw = (e as Error).message }
+check('bosqichlar tugagach tanlov yo‘q', threw.includes('aniqlandi'), threw)
+await giveawaySave(admin, { ...cfg, winners: 3, rounds: [] })
+check('bosqichlar o‘chirildi (null)', g.__data['giveaways/current'].config.rounds === null && g.__data['giveaways/current'].config.winners === 3, g.__data['giveaways/current'].config)
+
 g.__data['giveaways/current'].config.winners = 3
 g.__data['giveaways/current'].draws = [
   { id: '101', name: 'Aziza', username: 'aziza', tickets: 2, at: 'x', by: 'Ega' },

@@ -71,6 +71,7 @@ const TITLES: Record<Route, string> = {
   reports: 'Hisobotlar',
   sources: 'Trafik manbalari',
   giveaway: 'Konkurs',
+  'giveaway-stream': 'Konkurs — strim',
   customers: 'Mijozlar',
   broadcast: 'Ommaviy xabar',
   channel: 'Telegram kanal',

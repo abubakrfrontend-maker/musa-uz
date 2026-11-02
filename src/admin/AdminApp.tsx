@@ -27,6 +27,7 @@ import { ChannelPage } from './pages/ChannelPage'
 import { HomeBannersPage } from './pages/HomeBannersPage'
 import { SourcesPage } from './pages/SourcesPage'
 import { GiveawayPage } from './pages/GiveawayPage'
+import { GiveawayStream } from './pages/GiveawayStream'
 import { DailyPicksPage } from './pages/DailyPicksPage'
 import { VoicesPage } from './pages/VoicesPage'
 import { AuditPage } from './pages/AuditPage'
@@ -174,6 +175,11 @@ export function AdminApp() {
         </div>
       </div>
     )
+  }
+
+  // Jonli efir barabani — menyusiz, buyurtma ovozlarisiz (strimda eshitilmasin)
+  if (route === 'giveaway-stream') {
+    return can(state.staff.role, 'admin') ? <GiveawayStream /> : <NoAccess />
   }
 
   return <AdminPanel staff={state.staff} route={route} param={param} navigate={navigate} />

@@ -29,13 +29,46 @@ export type GiveawayConfig = {
   startAt: string | null
   endAt: string | null
   winners: number
+  /**
+   * Bosqichlar (har sovg'a — bitta): `top` — reytingdagi eng yuqori (barabansiz),
+   * `draw` — reytingning birinchi `pool` tasi orasida baraban (ochkoga mutanosib).
+   * Avval yutganlar keyingi bosqichga kirmaydi. Bo'lmasa — hamma orasida baraban.
+   */
+  rounds?: Round[] | null
   /** Do'st taklifi — cheklovsiz: har bir haqiqiy yangi do'st +1 imkoniyat (Abubakr, 2026-10-26). */
   referral: { enabled: boolean }
   messageUz: string
   messageRu: string
 }
 
-type Draw = { id: string; name: string; username: string | null; tickets: number; at: string; by: string }
+export type Round = { mode: 'top' | 'draw'; pool: number }
+
+/** Abubakr (2026-11-02): 1 — reyting 1-o'rni, 2 — TOP-5, 3 — TOP-10, 4–5 — TOP-100. */
+export const DEFAULT_ROUNDS: Round[] = [
+  { mode: 'top', pool: 1 },
+  { mode: 'draw', pool: 5 },
+  { mode: 'draw', pool: 10 },
+  { mode: 'draw', pool: 100 },
+  { mode: 'draw', pool: 100 },
+]
+
+/** Reyting tartibi: ochko, keyin takliflar, keyin kim oldinroq qo'shilgan. */
+const byRank = (a: { tickets: number; refs: number; firstAt: string }, b: { tickets: number; refs: number; firstAt: string }) =>
+  b.tickets - a.tickets || b.refs - a.refs || a.firstAt.localeCompare(b.firstAt)
+
+function readRounds(value: unknown): Round[] | undefined {
+  if (!Array.isArray(value) || !value.length) return undefined
+  if (value.length > 20) throw new Error('Bosqichlar 20 tadan ko‘p bo‘lmaydi')
+  return value.map((r, i) => {
+    const raw = (r ?? {}) as { mode?: unknown; pool?: unknown }
+    const mode = raw.mode === 'top' ? 'top' : 'draw'
+    const pool = Math.round(Number(raw.pool))
+    if (mode === 'draw' && (!Number.isFinite(pool) || pool < 1 || pool > 100000)) throw new Error(`${i + 1}-bosqich: TOP soni noto‘g‘ri`)
+    return { mode, pool: mode === 'top' ? 1 : pool }
+  })
+}
+
+type Draw = { id: string; name: string; username: string | null; tickets: number; at: string; by: string; mode?: 'top' | 'draw'; pool?: number; rank?: number }
 
 const DEFAULTS: GiveawayConfig = {
   title: 'MUSA konkursi',
@@ -160,7 +193,7 @@ async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Pa
         bonusReason: bonus[id]?.reason ?? null,
       }
     })
-    .sort((a, b) => b.tickets - a.tickets || a.firstAt.localeCompare(b.firstAt))
+    .sort(byRank)
 }
 
 /** Mini app uchun ochiq qismi (settings/giveaway — kirgan har kim o'qiydi). */
@@ -206,12 +239,15 @@ export async function giveawaySave(actor: Staff, body: Record<string, unknown>) 
     startAt: iso(body.startAt),
     endAt: iso(body.endAt),
     winners: Number.isFinite(winners) && winners >= 1 && winners <= 50 ? winners : 5,
+    rounds: readRounds(body.rounds) ?? null,
     referral: {
       enabled: (body.referral as { enabled?: unknown } | undefined)?.enabled !== false,
     },
     messageUz: text(body.messageUz, 1500) || DEFAULTS.messageUz,
     messageRu: text(body.messageRu, 1500) || DEFAULTS.messageRu,
   }
+  // null — merge bilan eski bosqichlar qolib ketmasin
+  if (config.rounds) config.winners = config.rounds.length
   if (!config.startAt) throw new Error('Boshlanish vaqtini kiriting')
   if (config.endAt && config.endAt <= config.startAt) throw new Error('Tugash vaqti boshlanishidan keyin bo‘lishi kerak')
   await state.ref.set({ config, board: null, updatedAt: new Date().toISOString(), updatedBy: actor.name || actor.email }, { merge: true })
@@ -233,33 +269,55 @@ export async function giveawayExclude(_actor: Staff, body: Record<string, unknow
   return { ok: true }
 }
 
-/** Navbatdagi g'olib: imkoniyatlar soniga mutanosib tasodifiy tanlov. */
+/** Barabanda ko'pi bilan shuncha bo'lak; qolganlari bitta «Yana N kishi» bo'lagiga (ochkolari yig'iladi). */
+const WHEEL_MAX = 24
+type WheelItem = { id: string; name: string; username: string | null; tickets: number; others?: number }
+function compactWheel(pool: WheelItem[], winnerId?: string): WheelItem[] {
+  if (pool.length <= WHEEL_MAX) return pool
+  let shown = pool.slice(0, WHEEL_MAX - 1)
+  const winner = winnerId ? pool.find((p) => p.id === winnerId) : undefined
+  if (winner && !shown.includes(winner)) shown = [...pool.slice(0, WHEEL_MAX - 2), winner]
+  const ids = new Set(shown.map((p) => p.id))
+  const rest = pool.filter((p) => !ids.has(p.id))
+  return [...shown, { id: 'others', name: `Yana ${rest.length} kishi`, username: null, tickets: rest.reduce((s, p) => s + p.tickets, 0), others: rest.length }]
+}
+
+/**
+ * Navbatdagi g'olib. Bosqich bo'lsa — reytingning birinchi `pool` tasi
+ * (avval yutganlarsiz) orasidan; `top` — eng yuqorisi, `draw` — ochkoga
+ * mutanosib tasodifiy. Bosqich bo'lmasa — hamma orasida baraban.
+ */
 export async function giveawayDraw(actor: Staff) {
   const state = await load()
   if (state.confirmedAt) throw new Error('Konkurs yakunlangan')
-  if (state.draws.length >= state.config.winners) throw new Error(`${state.config.winners} ta g‘olib aniqlandi`)
+  const rounds = state.config.rounds
+  const total = rounds?.length ?? state.config.winners
+  if (state.draws.length >= total) throw new Error(`${total} ta g‘olib aniqlandi`)
   const drawn = new Set(state.draws.map((d) => d.id))
-  const pool = (await participants(state)).filter((p) => !p.excluded && !drawn.has(p.id))
+  const ranked = (await participants(state)).filter((p) => !p.excluded)
+  const round = rounds?.[state.draws.length] ?? { mode: 'draw' as const, pool: ranked.length }
+  let pool = ranked.slice(0, round.mode === 'top' ? ranked.length : round.pool).filter((p) => !drawn.has(p.id))
+  // Ishtirokchi kam bo'lsa — qolgan hamma
+  if (!pool.length) pool = ranked.filter((p) => !drawn.has(p.id))
   if (!pool.length) throw new Error('Tanlash uchun ishtirokchi qolmadi')
 
-  const total = pool.reduce((s, p) => s + p.tickets, 0)
-  let ticket = randomInt(total)
   let winner = pool[0]
-  for (const p of pool) {
-    if (ticket < p.tickets) { winner = p; break }
-    ticket -= p.tickets
+  if (round.mode === 'draw') {
+    const sum = pool.reduce((s, p) => s + p.tickets, 0)
+    let ticket = randomInt(sum)
+    for (const p of pool) {
+      if (ticket < p.tickets) { winner = p; break }
+      ticket -= p.tickets
+    }
   }
-  const draw: Draw = { id: winner.id, name: winner.name, username: winner.username, tickets: winner.tickets, at: new Date().toISOString(), by: actor.name || actor.email }
+  const rank = ranked.findIndex((p) => p.id === winner.id) + 1
+  const draw: Draw = { id: winner.id, name: winner.name, username: winner.username, tickets: winner.tickets, at: new Date().toISOString(), by: actor.name || actor.email, mode: round.mode, pool: round.mode === 'top' ? 1 : round.pool, rank }
   await state.ref.set({ draws: [...state.draws, draw] }, { merge: true })
 
-  // Baraban uchun: g'olib + tasodifiy boshqa ismlar (ko'rinish uchun)
-  const others = pool.filter((p) => p.id !== winner.id)
-  for (let i = others.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1)
-    ;[others[i], others[j]] = [others[j], others[i]]
-  }
-  const wheel = [winner, ...others.slice(0, 15)].map((p) => ({ id: p.id, name: p.name, username: p.username }))
-  return { ok: true, winner: draw, wheel, number: state.draws.length + 1 }
+  // Baraban: shu bosqich havzasi, bo'lak kattaligi = ochko (haqiqiy imkoniyat). `top` — faqat g'olib.
+  const items = (round.mode === 'top' ? [winner] : pool).map((p) => ({ id: p.id, name: p.name, username: p.username, tickets: p.tickets }))
+  const wheel = compactWheel(items, winner.id)
+  return { ok: true, winner: draw, wheel, number: state.draws.length + 1, mode: round.mode, pool: pool.length }
 }
 
 /** Oxirgi aniqlangan g'olibni bekor qilish (tasdiqlashdan oldin). */
@@ -355,9 +413,8 @@ export async function giveawayBoard(userId: string, join = false) {
   let rows = cached?.rows ?? []
   if (!cached || joinedNow || Date.now() - Date.parse(cached.at) > BOARD_TTL_MS) {
     const list = (await participants(state)).filter((p) => !p.excluded)
-    rows = list
+    rows = [...list].sort(byRank)
       .map((p) => ({ id: p.id, name: publicName(p), points: p.tickets, refs: p.refs }))
-      .sort((a, b) => b.points - a.points || b.refs - a.refs)
     await state.ref.set({ board: { at: new Date().toISOString(), rows } }, { merge: true })
   }
 
