@@ -13,9 +13,10 @@ import { escapeHtml, sendMessage } from '../telegram.js'
  *
  * Do'st taklifi: shaxsiy havola `t.me/musauz_bot?start=ref_<telegram id>`.
  * Bot uni oddiy manba sifatida yozadi (source = «ref_123»). Taklif
- * hisoblanadi, agar do'st: botga BIRINCHI marta kirgan (isNewUser), o'zini
- * o'zi taklif qilmagan va mini app'ni kamida bir marta ochgan bo'lsa
- * (soxta akkauntlar ko'paymasin). Har bir taklif +1 imkoniyat, cheklovsiz.
+ * hisoblanadi, agar do'st: botga BIRINCHI marta kirib START bosgan (isNewUser),
+ * o'zini o'zi taklif qilmagan va admin uni chiqarib tashlamagan bo'lsa
+ * (soxta akkaunt — «Chiqarish»). Mini app'ni ochish shart emas (2026-11-02,
+ * Abubakr qarori). Har bir taklif +1 imkoniyat, cheklovsiz.
  *
  * Tanlov serverda: `crypto.randomInt`, har imkoniyat teng ehtimol. Admin
  * panel baraban animatsiyasini faqat ko'rsatadi — natija oldindan shu yerda.
@@ -161,13 +162,12 @@ async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Pa
     for (const s of snaps) if (s.exists) users.set(s.id, s.data() ?? {})
   }
 
-  // Taklif: do'st ham ishtirokchi va mini app'ni ochgan bo'lishi kerak
+  // Taklif: START bosgan yangi do'st yetarli; chiqarilgan (soxta) do'st hisoblanmaydi
   const refs = new Map<string, Set<string>>()
   if (config.referral.enabled) {
     for (const { from, to } of refPairs) {
       if (!byUser.has(from)) continue
-      const friend = users.get(to)
-      if (!friend?.lastActive && !Number(friend?.visitCount)) continue
+      if (excluded.includes(to)) continue
       const set = refs.get(from) ?? new Set<string>()
       set.add(to)
       refs.set(from, set)

@@ -54,7 +54,7 @@ check('mini app uchun ochiq qismi yozildi', g.__data['settings/giveaway']?.refer
 let s = await giveawayGet()
 const by = (id: string) => s.participants.find((p: any) => p.id === id)
 check('konkursdan oldingi START hisoblanmadi', !by('999') || by('999').starts === 1, by('999'))
-check('Aziza: 2 START, 2 ta haqiqiy taklif → 3 imkoniyat', by('101')?.starts === 2 && by('101')?.refs === 2 && by('101')?.tickets === 3, by('101'))
+check('Aziza: 2 START, 3 ta taklif (ilova ochish shart emas) → 4 imkoniyat', by('101')?.starts === 2 && by('101')?.refs === 3 && by('101')?.tickets === 4, by('101'))
 check('o‘zini taklif qilish hisoblanmadi', by('202')?.refs === 0 && by('202')?.tickets === 1, by('202'))
 check('ism va @username', by('101')?.name === 'Aziza' && by('101')?.username === 'aziza')
 check('ishtirokchilar soni (do‘stlar ham START bosgan)', s.stats.people === 7, s.stats)
@@ -79,6 +79,7 @@ s = await giveawayGet()
 await giveawayExclude(admin, { id: '406' })
 s = await giveawayGet()
 check('chiqarilgan ishtirokchi belgilandi', by('406')?.excluded === true && s.stats.people === 6)
+check('chiqarilgan (soxta) do‘st taklif sifatida hisoblanmaydi — Aziza 3', by('101')?.refs === 2 && by('101')?.tickets === 3, by('101'))
 
 // Admin bonusi (sababi bilan) — imkoniyatga qo'shiladi va jadvalda ko'rinadi
 g.__data['giveaways/current'].bonus = { '202': { points: 11, reason: 'Hisoblanmay qolgan takliflar', by: 'Ega', at: 'x' } }

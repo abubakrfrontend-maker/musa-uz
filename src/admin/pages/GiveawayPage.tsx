@@ -127,7 +127,7 @@ export function GiveawayPage({ owner }: { owner: boolean }) {
               <span className="adm-ch-toggle__icon"><Users size={18} /></span>
               <span className="min-w-0 flex-1">
                 <b>{form.referral.enabled ? 'Do‘st taklifi hisobga olinadi' : 'Do‘st taklifi hisobga olinmaydi'}</b>
-                <span>Har bir taklif qilingan YANGI do‘st (mini app’ni ochgan) — +1 imkoniyat, cheklovsiz. Havola: t.me/{BOT}?start=ref_&lt;ID&gt;</span>
+                <span>Har bir taklif qilingan YANGI do‘st (botda START bosgan) — +1 imkoniyat, cheklovsiz. Soxta do‘stni «Chiqarish» — taklif ham hisoblanmaydi. Havola: t.me/{BOT}?start=ref_&lt;ID&gt;</span>
               </span>
               <input type="checkbox" className="adm-ch-switch" checked={form.referral.enabled} onChange={(e) => set('referral', { ...form.referral, enabled: e.target.checked })} />
             </label>
