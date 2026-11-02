@@ -80,6 +80,12 @@ await giveawayExclude(admin, { id: '406' })
 s = await giveawayGet()
 check('chiqarilgan ishtirokchi belgilandi', by('406')?.excluded === true && s.stats.people === 6)
 
+// Admin bonusi (sababi bilan) — imkoniyatga qo'shiladi va jadvalda ko'rinadi
+g.__data['giveaways/current'].bonus = { '202': { points: 11, reason: 'Hisoblanmay qolgan takliflar', by: 'Ega', at: 'x' } }
+s = await giveawayGet()
+check('bonus: Bobur 1 + 11 = 12 imkoniyat, sababi bilan', by('202')?.tickets === 12 && by('202')?.bonus === 11 && by('202')?.bonusReason === 'Hisoblanmay qolgan takliflar', by('202'))
+delete g.__data['giveaways/current'].bonus
+
 // ── Bot: reyting va «Konkurs» tugmasi ──
 await giveawaySave(admin, { title: 'MUSA konkursi', prize: 'Sog‘lom O‘quv Mavsumi seti', startAt: START, winners: 3, referral: { enabled: true } })
 const realNow = Date.now

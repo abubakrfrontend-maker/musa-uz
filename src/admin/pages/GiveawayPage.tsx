@@ -19,7 +19,7 @@ type Config = {
   messageUz: string
   messageRu: string
 }
-type Participant = { id: string; name: string; username: string | null; starts: number; firstAt: string; isNew: boolean; refs: number; tickets: number; excluded: boolean }
+type Participant = { id: string; name: string; username: string | null; starts: number; firstAt: string; isNew: boolean; refs: number; tickets: number; excluded: boolean; bonus?: number; bonusReason?: string | null }
 type Draw = { id: string; name: string; username: string | null; tickets: number; at: string }
 type State = {
   config: Config
@@ -173,7 +173,7 @@ export function GiveawayPage({ owner }: { owner: boolean }) {
                     <td className="py-2"><b>{p.name}</b> {p.isNew && <span className="ml-1 rounded px-1.5 text-[10px] font-bold" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>YANGI</span>}<br /><span className="text-xs" style={{ color: 'var(--muted)' }}>{p.username ? `@${p.username}` : `ID ${p.id}`}</span></td>
                     <td className="text-xs">{when(p.firstAt)}</td>
                     <td className="text-center">{p.starts}</td>
-                    <td className="text-center">{p.refs}</td>
+                    <td className="text-center">{p.refs}{p.bonus ? <span className="ml-1 rounded px-1.5 text-[10px] font-bold" title={p.bonusReason ?? ''} style={{ background: '#fff4d6', color: '#8a5a00' }}>+{p.bonus} bonus</span> : null}</td>
                     <td className="text-center font-extrabold">{p.tickets}</td>
                     <td className="text-right">
                       {!done && (

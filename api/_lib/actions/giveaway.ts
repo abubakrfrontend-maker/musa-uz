@@ -65,6 +65,8 @@ async function load() {
     config,
     draws: (Array.isArray(data.draws) ? data.draws : []) as Draw[],
     excluded: (Array.isArray(data.excluded) ? data.excluded.map(String) : []) as string[],
+    /** Qo'shimcha ochko (admin qarori, sababi bilan): { [telegramId]: { points, reason, by, at } }. */
+    bonus: (data.bonus && typeof data.bonus === 'object' ? data.bonus : {}) as Record<string, { points: number; reason: string; by: string; at: string }>,
     confirmedAt: (data.confirmedAt as string | undefined) ?? null,
     sent: (data.sent ?? null) as { ok: number; failed: number } | null,
   }
@@ -80,6 +82,9 @@ export type Participant = {
   refs: number
   tickets: number
   excluded: boolean
+  /** Qo'shimcha ochko (admin bergan) va sababi. */
+  bonus: number
+  bonusReason: string | null
 }
 
 const displayName = (u: FirebaseFirestore.DocumentData | undefined, id: string) =>
@@ -87,7 +92,7 @@ const displayName = (u: FirebaseFirestore.DocumentData | undefined, id: string) 
 
 /** Ishtirokchilar va imkoniyatlari (konkurs oralig'i bo'yicha). */
 async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Participant[]> {
-  const { config, excluded } = state
+  const { config, excluded, bonus } = state
   if (!config.startAt) return []
   const db = await adminDb()
   let q = db.collection('start_events').where('createdAt', '>=', config.startAt)
@@ -149,8 +154,10 @@ async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Pa
         firstAt: row.firstAt,
         isNew: row.isNew,
         refs: r,
-        tickets: 1 + (config.referral.enabled ? r : 0),
+        tickets: 1 + (config.referral.enabled ? r : 0) + Math.max(0, Math.round(Number(bonus[id]?.points) || 0)),
         excluded: excluded.includes(id),
+        bonus: Math.max(0, Math.round(Number(bonus[id]?.points) || 0)),
+        bonusReason: bonus[id]?.reason ?? null,
       }
     })
     .sort((a, b) => b.tickets - a.tickets || a.firstAt.localeCompare(b.firstAt))
