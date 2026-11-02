@@ -327,12 +327,19 @@ export async function broadcast(actor: Staff, body: Record<string, unknown>) {
     : ''
   const source = campaignId ? `bc_${campaignId}` : undefined
 
-  const rowsFor = (lang: Lang): AnyButton[][] =>
+  /*
+   * `{uid}` havolada — har mijozga o'z Telegram ID si bilan (masalan, konkurs
+   * uchun shaxsiy taklif: t.me/share/url?url=…start%3Dref_{uid}). Bunday
+   * tugma kuzatuv sahifasidan o'tmaydi — havola har kimda boshqa.
+   */
+  const rowsFor = (lang: Lang, userId = ''): AnyButton[][] =>
     buttons.map((b, index) => {
       const label = lang === 'ru' && b.textRu ? b.textRu : b.text
+      const personal = b.url.includes('{uid}')
+      const url = personal ? b.url.replace(/\{uid\}/g, encodeURIComponent(userId)) : source ? trackedUrl(source, index, b.url) : b.url
       const button: AnyButton = b.kind === 'app'
         ? { text: label, web_app: { url: appLink(app!, b.target, source) } }
-        : { text: label, url: source ? trackedUrl(source, index, b.url) : b.url }
+        : { text: label, url }
       return [b.style ? { ...button, style: b.style } : button]
     })
 
@@ -358,7 +365,7 @@ export async function broadcast(actor: Staff, body: Record<string, unknown>) {
   /** Telegram xabari + ilova ichidagi bildirishnoma. */
   const deliver = async (userId: string, lang: Lang) => {
     const body = pick(lang)
-    const rows = rowsFor(lang)
+    const rows = rowsFor(lang, userId)
     let result
     if (media) {
       // Izoh 1024 belgidan oshsa: avval rasm, keyin matn tugmalar bilan
