@@ -11,6 +11,8 @@ import { useI18n, type TranslationKey } from '../i18n'
 import type { ThemeMode } from '../utils/theme'
 import type { AppPage, Order, UserProfile } from '../types/domain'
 import { PageTitle } from '../components/layout/PageTitle'
+import { WalletCard } from '../components/wallet/WalletCard'
+import { WALLET_DEMO_BALANCE, WALLET_DEMO_EXPIRES } from '../components/wallet/demo'
 
 type Option = {
   icon: LucideIcon
@@ -48,6 +50,7 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
 
   const photo = profile?.photo_url || tgUser?.photo_url
   const lastOrder = orders[0]
+  const walletBalance = profile?.walletBalance ?? WALLET_DEMO_BALANCE
 
   const options: Option[] = [
     { icon: UserRound, titleKey: 'profile.personal', subKey: 'profile.personalSub', page: 'profile_edit' },
@@ -84,6 +87,17 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
           <Bell />
         </IconButton>
       </header>
+
+      {/* Bonus karta — balans bor (admin tashlagan) bo'lsa */}
+      {typeof walletBalance === 'number' && (
+        <WalletCard
+          userId={Number(profile?.id || tgUser?.id || 2141064640)}
+          holder={userName}
+          balance={walletBalance}
+          expiresAt={profile?.walletExpiresAt ?? WALLET_DEMO_EXPIRES}
+          onShop={() => onNavigate('catalog')}
+        />
+      )}
 
       {/* Profil kartochkasi */}
       <button

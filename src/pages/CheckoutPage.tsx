@@ -9,7 +9,10 @@ import {
 import { formatPrice } from '../data'
 import { hapticFeedback } from '../utils/telegram'
 import { playSound, preloadSound } from '../utils/sound'
-import { getPaymentSettings, getDeliverySettings } from '../lib/firebase'
+import { getPaymentSettings, getDeliverySettings, getWalletSettings, WALLET_FALLBACK, type WalletSettings } from '../lib/firebase'
+import '../components/wallet/wallet.css'
+import { WALLET_DEMO_BALANCE, WALLET_DEMO_EXPIRES } from '../components/wallet/demo'
+import { fullDate, walletExpired } from '../components/wallet/terms'
 import { apiErrorText } from '../utils/api-error'
 import { apiPost } from '../lib/api'
 import { useT } from '../i18n'
@@ -97,6 +100,8 @@ export function CheckoutPage({
   const [promoError, setPromoError] = useState('')
   const [payment, setPayment] = useState<PaymentSettings | null>(null)
   const [delivery, setDelivery] = useState<DeliverySettings | null>(null)
+  // Standart bilan darhol — admin o'chirgan bo'lsa yuklangach yashirinadi (summani baribir server hisoblaydi)
+  const [wallet, setWallet] = useState<WalletSettings>(WALLET_FALLBACK)
   const { text: freeText } = useFreeDelivery()
   /** «Manzilingizni tasdiqlaysizmi?» — sahifaga har kirganda bir marta. */
   const [confirming, setConfirming] = useState(true)
@@ -108,6 +113,7 @@ export function CheckoutPage({
     let alive = true
     getPaymentSettings().then((s) => alive && setPayment(PAY_DEMO ? { ...s, online: true, onlineProviders: ['payme', 'click', 'card'] } : s))
     getDeliverySettings().then((s) => alive && setDelivery(s))
+    getWalletSettings().then((s) => alive && setWallet(s))
     return () => { alive = false }
   }, [])
 
@@ -132,7 +138,21 @@ export function CheckoutPage({
     delivery === null || freeTimer || (delivery.freeFrom > 0 && discountedSubtotal >= delivery.freeFrom)
       ? 0
       : delivery.fee
-  const finalTotal = discountedSubtotal + deliveryFee
+  // Bonus karta: server ham shunday hisoblaydi (api/_lib/actions/wallet.ts → walletUse)
+  const walletBalance = Math.max(0, Number(realProfile?.walletBalance ?? WALLET_DEMO_BALANCE) || 0)
+  const walletUntil = realProfile?.walletExpiresAt ?? WALLET_DEMO_EXPIRES
+  const walletOn = wallet.enabled && walletBalance > 0 && !walletExpired(walletUntil)
+  // Bonus faqat katta buyurtmada (mahsulotlar summasi, promokoddan oldin — server ham shunday)
+  const walletBelowMin = walletOn && cartTotal < wallet.minOrder
+  const walletUsed = walletOn && !walletBelowMin && orderForm.useWallet
+    ? Math.floor(Math.min(walletBalance, wallet.perOrderMax, discountedSubtotal + deliveryFee))
+    : 0
+  // Savat kamayib 200 000 dan tushsa yoki muddat o'tsa — kalit o'chadi (server rad etmasin)
+  useEffect(() => {
+    if ((walletBelowMin || !walletOn) && orderForm.useWallet) onUpdateForm('useWallet', false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walletBelowMin, walletOn])
+  const finalTotal = discountedSubtotal + deliveryFee - walletUsed
 
   /*
    * Minimal summa — mahsulotlar summasi bo'yicha (yetkazish va promokod
@@ -424,6 +444,32 @@ export function CheckoutPage({
               )}
             </div>
 
+            {/* Bonus karta — balans bo'lsa */}
+            {walletOn && (
+              <button
+                type="button"
+                className={'wl-use ' + (walletBelowMin ? 'is-off' : orderForm.useWallet ? 'is-on' : '')}
+                onClick={() => !walletBelowMin && onUpdateForm('useWallet', !orderForm.useWallet)}
+                role="switch"
+                aria-checked={!walletBelowMin && !!orderForm.useWallet}
+                aria-disabled={walletBelowMin}
+              >
+                <span className="wl-use__icon" aria-hidden="true"><i /></span>
+                <span className="min-w-0 flex-1">
+                  <b>{t('wallet.use')}</b>
+                  <small>{t('wallet.useSub', { balance: formatPrice(walletBalance) })}</small>
+                </span>
+                <span className="wl-switch" aria-hidden="true" />
+              </button>
+            )}
+            {walletOn && (
+              <p className={'wl-terms ' + (walletBelowMin ? 'wl-terms--warn' : '')}>
+                {walletBelowMin
+                  ? t('wallet.belowMin', { min: formatPrice(wallet.minOrder), left: formatPrice(wallet.minOrder - cartTotal) })
+                  : t('wallet.terms', { min: formatPrice(wallet.minOrder), max: formatPrice(wallet.perOrderMax), date: walletUntil ? fullDate(walletUntil) : '—' })}
+              </p>
+            )}
+
             {/* Hisob-kitob */}
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between">
@@ -453,6 +499,13 @@ export function CheckoutPage({
                   <span className="font-bold" style={{ color: 'var(--ink)' }}>{formatPrice(deliveryFee)}</span>
                 )}
               </div>
+
+              {walletUsed > 0 && (
+                <div className="flex justify-between">
+                  <span style={{ color: 'var(--muted)' }}>💳 {t('wallet.line')}</span>
+                  <span className="font-bold" style={{ color: 'var(--success)' }}>-{formatPrice(walletUsed)}</span>
+                </div>
+              )}
 
               {/* Promokoddan keyingi summa bo'yicha — server ham shunday hisoblaydi */}
               {delivery !== null && delivery.freeFrom > 0 && (

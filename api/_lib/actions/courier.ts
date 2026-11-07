@@ -214,6 +214,7 @@ type RawOrder = OrderDoc & {
   orderDay?: string
   subtotal?: number
   discount?: number
+  walletUsed?: number
   promoCode?: string | null
   deliveryFee?: number
   paymentStatus?: string | null
@@ -294,6 +295,7 @@ function present(id: string, order: RawOrder, uid: string) {
     orderDay: order.orderDay || null,
     subtotal: Number(order.subtotal) || 0,
     discount: Number(order.discount) || 0,
+    walletUsed: Number(order.walletUsed) || 0,
     promoCode: order.promoCode || null,
     deliveryFee: Number(order.deliveryFee) || 0,
     paymentStatus: order.paymentStatus || null,

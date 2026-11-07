@@ -69,6 +69,7 @@ type OrderDoc = {
   discount?: number
   discountPercent?: number
   deliveryFee?: number
+  walletUsed?: number
 }
 
 /**
@@ -709,7 +710,10 @@ export async function pushOrder(orderId: string, order: OrderDoc): Promise<Resul
       // Karta orqali to'lov Linko'da alohida nom bilan ko'rinadi
       custom_payment_type: cash ? 'cash' : 'karta',
       status: STATUS[text(order.status)] ?? 'not_delivered',
-      comment: text(order.customer?.comment),
+      comment: [
+        text(order.customer?.comment),
+        num(order.walletUsed) > 0 ? `Bonus karta: −${num(order.walletUsed)} so‘m. Mijozdan olinadi: ${num(order.total)} so‘m` : '',
+      ].filter(Boolean).join(' · '),
       date_delivery: dateOnly(order.createdAt),
       market: market.id ? { linko_id: market.id } : { service_id: market.serviceId },
       stock: { linko_id: settings.orderStockId },

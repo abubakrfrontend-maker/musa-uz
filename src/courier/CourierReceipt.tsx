@@ -88,6 +88,12 @@ export function CourierReceipt({ order }: { order: CourierOrder }) {
               <b>−{formatPrice(order.discount)}</b>
             </div>
           )}
+          {!!order.walletUsed && (
+            <div className="is-discount">
+              <span>{t('wallet.line')}</span>
+              <b>−{formatPrice(order.walletUsed)}</b>
+            </div>
+          )}
         </div>
 
         <div className="rcpt__grand">

@@ -162,6 +162,30 @@ export async function getDeliverySettings(): Promise<DeliverySettings> {
   }
 }
 
+/** Bonus karta sozlamasi — server bilan bir xil standart (api/_lib/actions/wallet.ts). */
+export type WalletSettings = { enabled: boolean; perOrderMax: number; minOrder: number }
+export const WALLET_FALLBACK: WalletSettings = { enabled: true, perOrderMax: 15000, minOrder: 200000 }
+let walletCache: Promise<WalletSettings> | null = null
+
+export function getWalletSettings(): Promise<WalletSettings> {
+  walletCache ??= getDoc(doc(db, 'settings', 'wallet'))
+    .then((snap) => {
+      const data = snap.data()
+      const max = Math.round(Number(data?.perOrderMax))
+      const min = Math.round(Number(data?.minOrder))
+      return {
+        enabled: data?.enabled !== false,
+        perOrderMax: Number.isFinite(max) && max > 0 ? max : WALLET_FALLBACK.perOrderMax,
+        minOrder: Number.isFinite(min) && min >= 0 ? min : WALLET_FALLBACK.minOrder,
+      }
+    })
+    .catch(() => {
+      walletCache = null
+      return WALLET_FALLBACK
+    })
+  return walletCache
+}
+
 /** Karta ma'lumoti yagona manbadan — settings/payment hujjatidan (F-07). */
 export async function getPaymentSettings(): Promise<PaymentSettings> {
   try {

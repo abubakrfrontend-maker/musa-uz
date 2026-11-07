@@ -640,6 +640,9 @@ function OrderDrawer({
             {!!order.deliveryFee && (
               <Row label="Yetkazish" value={formatPrice(order.deliveryFee)} />
             )}
+            {!!order.walletUsed && (
+              <Row label="Bonus karta" value={`− ${formatPrice(order.walletUsed)}`} tone="var(--brand)" />
+            )}
             <div
               className="mt-2 flex items-center justify-between border-t pt-2 text-base font-extrabold"
               style={{ borderColor: 'var(--line)' }}

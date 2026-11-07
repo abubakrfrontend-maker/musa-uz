@@ -39,6 +39,8 @@ export type CourierOrder = {
   orderDay: string | null
   subtotal: number
   discount: number
+  /** Bonus kartadan ishlatilgan (kuryer shuncha kam oladi). */
+  walletUsed?: number
   promoCode: string | null
   deliveryFee: number
   paymentStatus: string | null

@@ -15,6 +15,7 @@ import { homeBannersSave } from '../_lib/actions/home.js'
 import { voicesSave, voicesUpload } from '../_lib/actions/voices.js'
 import { customerUpdate } from '../_lib/actions/customers.js'
 import { sourcesStats } from '../_lib/actions/sources.js'
+import { walletGet, walletGrant, walletGrantAll, walletLookup, walletSave } from '../_lib/actions/wallet.js'
 import { giveawayConfirm, giveawayDraw, giveawayExclude, giveawayGet, giveawayReset, giveawaySave, giveawayUndo } from '../_lib/actions/giveaway.js'
 import { dailyGet, dailyPreview, dailySave, dailySendNow, dailyTest } from '../_lib/actions/daily.js'
 import { paymentCheck, paymentWebhook, settingsSave, settingsTestGroup } from '../_lib/actions/settings.js'
@@ -91,6 +92,12 @@ const HANDLERS: Record<string, Handler> = {
   'giveaway.undo': (staff) => (requireChannelAccess(staff), giveawayUndo()),
   'giveaway.confirm': (staff) => (requireOwner(staff), giveawayConfirm(staff)),
   'giveaway.reset': (staff) => (requireOwner(staff), giveawayReset(staff)),
+  // Bonus karta: ko'rish — admin; sozlash va pul tashlash — faqat ega
+  'wallet.get': (staff) => (requireChannelAccess(staff), walletGet()),
+  'wallet.lookup': (staff, body) => (requireChannelAccess(staff), walletLookup(body)),
+  'wallet.save': (staff, body) => (requireOwner(staff), walletSave(staff, body)),
+  'wallet.grantAll': (staff, body) => (requireOwner(staff), walletGrantAll(staff, body)),
+  'wallet.grant': (staff, body) => (requireOwner(staff), walletGrant(staff, body)),
   'category.save': (staff, body) => (requireCatalogAccess(staff), categorySave(body)),
   'category.delete': (staff, body) => (requireCatalogAccess(staff), categoryDelete(body)),
   'promo.save': (staff, body) => (requireCatalogAccess(staff), promoSave(body)),

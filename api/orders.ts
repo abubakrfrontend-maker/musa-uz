@@ -12,6 +12,7 @@ import { adminAuth, adminDb } from './_lib/firebase-admin.js'
 import { fail, requirePost } from './_lib/http.js'
 import { isSource } from './_lib/campaigns.js'
 import { bestPromotion, promoPrice, readPromotion } from './_lib/promotions.js'
+import { readWalletSettings, refundWallet, walletLive, walletUse } from './_lib/actions/wallet.js'
 import { formatDailyNumber, tashkentDay } from './_lib/order-number.js'
 
 type IncomingItem = {
@@ -43,6 +44,8 @@ type IncomingOrder = {
   source?: string
   /** «Yetkazib berish bepul» taymeri qachon boshlangan (mijoz qurilmasida). */
   deliveryTimerAt?: string
+  /** Bonus kartadan ishlatish — summani server hisoblaydi (api/_lib/actions/wallet.ts). */
+  useWallet?: boolean
 }
 
 /** Mijoz yuborgan ma'lumotni tozalaymiz — narx, jami va status bu yerdan kelmaydi. */
@@ -99,6 +102,7 @@ function readOrder(body: unknown): IncomingOrder {
     deliveryTimerAt: typeof b?.deliveryTimerAt === 'string' && !Number.isNaN(Date.parse(b.deliveryTimerAt))
       ? new Date(b.deliveryTimerAt).toISOString()
       : undefined,
+    useWallet: b?.useWallet === true,
   }
 }
 
@@ -233,6 +237,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const deliverySnap = await tx.get(deliveryRef)
       // Taymer bilan kelgan buyurtmadagina o'qiladi
       const marketingSnap = order.deliveryTimerAt ? await tx.get(db.collection('settings').doc('marketing')) : null
+      // Bonus karta sozlamasi — mijoz ishlatmoqchi bo'lsagina o'qiladi
+      const walletSnap = order.useWallet ? await tx.get(db.collection('settings').doc('wallet')) : null
 
       // Vaqtli aksiyalar — narx faqat shu yerda, Firestore'dagi holatdan
       const promoSnap = await tx.get(db.collection('promotions').where('active', '==', true))
@@ -433,7 +439,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         && timerStart <= now + 60_000 && now - timerStart <= (timer.minutes + 2) * 60_000
       const appliedDelivery = timerValid || (freeFrom > 0 && discountedSubtotal >= freeFrom) ? 0 : deliveryFee
 
-      const total = discountedSubtotal + appliedDelivery
+      /*
+       * Bonus karta: balansdan bitta buyurtmaga `perOrderMax` gacha (yetkazish
+       * narxi ham shu summadan to'lanishi mumkin). Yetkazish bepulligi bonusdan
+       * OLDINGI summa bo'yicha — bonus o'z-o'zidan chegirma, bepul chegarani buzmaydi.
+       */
+      const walletBalance = Number(userSnap.data()?.walletBalance) || 0
+      const walletSettings = readWalletSettings(walletSnap?.exists ? walletSnap.data() : undefined)
+      // Muddati o'tgan bonus ishlatilmaydi (balans 0 hisoblanadi)
+      const walletUsable = order.useWallet && walletSettings.enabled && walletBalance > 0 && walletLive(userSnap.data(), now)
+      // Bonus faqat katta buyurtmada — mahsulotlar summasi (promokoddan oldin) bo'yicha, minimal summa kabi
+      if (walletUsable && subtotal < walletSettings.minOrder) throw new Error(`WALLET_MIN:${walletSettings.minOrder}`)
+      const walletUsed = walletUsable ? walletUse(walletBalance, discountedSubtotal + appliedDelivery, walletSettings) : 0
+
+      const total = discountedSubtotal + appliedDelivery - walletUsed
 
       // ── 5. Yozishlar ───────────────────────────────────────
       const dailyNumber = (counterSnap.exists ? Number(counterSnap.data()?.value) || 0 : 0) + 1
@@ -454,6 +473,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const userData = userSnap.data() || {}
       const orderRef = db.collection('orders').doc()
 
+      if (walletUsed > 0) {
+        tx.set(userRef, { walletBalance: walletBalance - walletUsed }, { merge: true })
+        tx.set(db.collection('wallet_tx').doc(), {
+          userId: uid, amount: -walletUsed, type: 'order', orderId: orderRef.id,
+          at: createdAt.toISOString(), balanceAfter: walletBalance - walletUsed,
+        })
+      }
+
       tx.set(orderRef, {
         orderNumber,
         orderDay,
@@ -465,6 +492,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         discountPercent,
         promoCode: appliedPromo,
         deliveryFee: appliedDelivery,
+        // Bonus kartadan ishlatilgan summa (total shundan keyin)
+        walletUsed,
         total,
         status: online ? AWAITING_PAYMENT : 'Yangi',
         paymentMethod: order.customer.paymentMethod,
@@ -534,6 +563,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           clientOrderId: null,
         }, { merge: true })
         await restoreStock(result.id)
+        await refundWallet(result.id)
         // Karta rad etildi (4xx) — mijoz ma'lumotni tekshirsin
         if (card && error instanceof WlcmError && error.status >= 400 && error.status < 500) {
           return fail(res, 400, 'Karta qabul qilinmadi — raqam va muddatni tekshiring', 'CARD_REJECTED')
@@ -575,6 +605,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     })
   } catch (error) {
     const raw = error instanceof Error ? error.message : ''
+
+    // Bonus karta: shu summadan kichik buyurtmada ishlatilmaydi
+    if (raw.startsWith('WALLET_MIN:')) {
+      const amount = Number(raw.split(':')[1]) || 0
+      return fail(res, 400, `Bonus karta ${amount.toLocaleString('uz-UZ')} so'mdan katta buyurtmada ishlatiladi`, 'WALLET_MIN', { amount })
+    }
 
     // MIN_ORDER:150000 — summa xabarga ham, ilovaga ham kerak
     if (raw.startsWith('MIN_ORDER:')) {

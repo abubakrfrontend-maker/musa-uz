@@ -144,7 +144,9 @@ export type Order = {
   discountPercent?: number
   promoCode?: string | null
   deliveryFee?: number
-  /** Yakuniy summa: subtotal - discount + deliveryFee. */
+  /** Bonus kartadan ishlatilgan summa. */
+  walletUsed?: number
+  /** Yakuniy summa: subtotal - discount + deliveryFee - walletUsed. */
   total: number
   status: OrderStatus
   paymentMethod?: 'Naqd' | 'Karta' | 'Onlayn'
@@ -217,6 +219,8 @@ export type OrderForm = {
   /** Qaysi tugma tanlangan (Uzcard/Humo ham Payme sahifasini ochadi) — faqat ko'rinish uchun. */
   paymentTile?: string
   promoCode?: string
+  /** «Bonus kartadan ishlatish» yoqilgan — summani server hisoblaydi. */
+  useWallet?: boolean
   /**
    * Buyurtmani boshqa odam oladigan bo'lsa — uning ismi va raqami.
    *
@@ -262,6 +266,10 @@ export type UserProfile = {
   addresses: Address[]
   /** Tanlangan til — qurilmalar orasida sinxron bo'lishi uchun. */
   language?: 'uz' | 'ru'
+  /** Bonus karta balansi (so'm). Faqat server yozadi (api/_lib/actions/wallet.ts). */
+  walletBalance?: number
+  /** Bonus qachongacha amal qiladi (ISO). O'tgan bo'lsa — balans ishlatilmaydi. */
+  walletExpiresAt?: string
   /**
    * Savat — qurilmalar orasida saqlanishi uchun profilda ham turadi.
    *

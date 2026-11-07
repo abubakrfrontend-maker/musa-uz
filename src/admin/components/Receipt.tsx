@@ -164,6 +164,12 @@ export function Receipt({ order }: { order: AdminOrder }) {
               <span>{formatPrice(order.deliveryFee)}</span>
             </div>
           )}
+          {!!order.walletUsed && (
+            <div style={{ color: '#0a7a3d' }}>
+              <span>Bonus karta</span>
+              <span>− {formatPrice(order.walletUsed)}</span>
+            </div>
+          )}
           <div className="total">
             <span>JAMI</span>
             <span>{formatPrice(order.total)}</span>

@@ -984,6 +984,8 @@ export function useShopStore() {
           recipientPhone: orderForm.recipientPhone?.trim() || '',
         },
         promoCode: orderForm.promoCode,
+        // Bonus karta — qancha ayirishni server hisoblaydi
+        useWallet: orderForm.useWallet === true,
         // Karta (o'tkazma) — to'lov cheki rasmi (buyurtma u bilan birga yaratiladi)
         ...(orderForm.paymentMethod === 'Karta' && receipt ? { receipt } : {}),
         // Karta (Uzcard/Humo) — faqat shu so'rovda, hech qayerda saqlanmaydi

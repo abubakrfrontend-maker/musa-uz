@@ -3,6 +3,7 @@ import { verifyInitData } from './_lib/telegram-auth.js'
 import { adminAuth, adminDb } from './_lib/firebase-admin.js'
 import { fail, requirePost } from './_lib/http.js'
 import { courierByTelegram } from './_lib/courier-staff.js'
+import { welcomeWallet } from './_lib/actions/wallet.js'
 
 /**
  * POST /api/auth   { initData: string }
@@ -59,6 +60,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
       { merge: true },
     )
+
+    // Bonus karta: yangi mijozga «xush kelibsiz» summasi (bir marta, sozlamada yoqilgan bo'lsa)
+    if (!prev.walletInit) await welcomeWallet(uid)
 
     const token = await (await adminAuth()).createCustomToken(uid, { telegramId: user.id })
     return res.status(200).json({ token })

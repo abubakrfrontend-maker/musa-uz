@@ -24,6 +24,7 @@ export type Route =
   | 'giveaway'
   /** Jonli efir uchun to'liq ekranli baraban (menyusiz). */
   | 'giveaway-stream'
+  | 'wallet'
   | 'customers'
   | 'broadcast'
   | 'channel'
@@ -54,6 +55,7 @@ export const ROUTES: Route[] = [
   'sources',
   'giveaway',
   'giveaway-stream',
+  'wallet',
   'customers',
   'broadcast',
   'channel',

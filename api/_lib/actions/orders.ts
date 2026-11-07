@@ -10,6 +10,7 @@ import type { Staff } from '../admin-auth.js'
 import { courierPhone, shiftActive } from '../courier-staff.js'
 import { orderLabel } from '../order-number.js'
 import { queueReviewRequest } from './reviews.js'
+import { refundWallet } from './wallet.js'
 import { isCashPayment } from '../pay-method.js'
 
 /**
@@ -521,6 +522,8 @@ export async function applyStatusEffects(
     await clearDispatchButtons(orderId, order, options.closeLabel ?? `❌ ${status}`)
     // Buyurtma yopildi — band qilingan miqdor omborga qaytadi
     await restoreStock(orderId)
+    // Bonus kartadan ishlatilgan summa mijozga qaytadi (bir marta)
+    await refundWallet(orderId)
     // Onlayn to'langan buyurtma — pul avtomatik qaytmaydi, adminlar qaytarishi kerak
     if (order.paymentMethod === 'Onlayn' && (order as { paidAt?: string }).paidAt) {
       await alertRefund(orderId, order)
