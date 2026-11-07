@@ -18,7 +18,8 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, WebAppInfo, InlineKeyboardButton,
     InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton,
-    MenuButtonWebApp, CallbackQuery, ChatMemberUpdated, Poll
+    MenuButtonWebApp, CallbackQuery, ChatMemberUpdated, Poll,
+    InputMediaPhoto, InputMediaVideo,
 )
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -29,6 +30,7 @@ from aiogram.client.default import DefaultBotProperties
 # Karta ma'lumoti config.py dan emas, settings/payment hujjatidan olinadi (F-07)
 from config import (
     BOT_TOKEN, MINI_APP_URL, ADMIN_PANEL_URL, CRON_SECRET, BOT_USERNAME,
+    REVIEW_GROUP, REVIEW_GROUP_URL,
 )
 # Adminlar ro'yxati dinamik — panel orqali qo'shiladi/o'chiriladi
 from admins import all_admins, is_admin, can_open_panel
@@ -57,6 +59,10 @@ dp  = Dispatcher(storage=MemoryStorage())
 
 class PaymentUpload(StatesGroup):
     waiting_photo = State()
+
+
+class ReviewUpload(StatesGroup):
+    waiting = State()
 
 
 # ─── Klaviaturalar ────────────────────────────────────────────
@@ -1360,6 +1366,153 @@ async def cmd_group(message: Message):
 async def cmd_help(message: Message):
     lang = tr.normalize(db.get_user_language(message.from_user.id))
     await message.answer(tr.t("help", lang))
+
+
+# ─── Otziv: rasm va fikr guruhga ──────────────────────────────
+#
+# Mijozga «Yetkazildi» dan bir necha soat keyin so'rov boradi
+# (api/_lib/actions/reviews.ts). «📸 Rasm va fikr yuborish» bosilsa,
+# bot rasmni (yoki albomni, matnni) mijoz ismi va niki bilan guruhga
+# joylaydi. Guruhga joylab bo'lmasa (bot a'zo emas) — adminlarga ketadi.
+# Bu bo'lim menyu tugmalaridan KEYIN turadi: menyu bosilsa guruhga ketmaydi.
+
+_review_albums: dict[str, list] = {}
+_review_last: dict[int, float] = {}
+REVIEW_GAP = 300  # bir mijozdan 5 daqiqada bir marta
+REVIEW_WAIT = 900  # tugmadan keyin 15 daqiqa kutiladi — keyin oddiy yozishma guruhga ketmasin
+
+
+def _review_header(user) -> str:
+    name = html.escape(user.full_name or "Mijoz")
+    nick = f" (@{html.escape(user.username)})" if user.username else ""
+    return f"⭐ <b>Mijoz fikri</b>\n👤 {name}{nick}"
+
+
+def _review_cancel_kb(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=tr.t("fb_cancel_btn", lang), callback_data="fb:cancel"),
+    ]])
+
+
+@dp.callback_query(F.data.startswith("fb:"))
+async def cb_review_start(callback: CallbackQuery, state: FSMContext):
+    lang = tr.normalize(db.get_user_language(callback.from_user.id))
+    if callback.data == "fb:cancel":
+        await state.clear()
+        try:
+            await callback.message.edit_text(tr.t("fb_cancelled", lang))
+        except Exception:
+            pass
+        await callback.answer()
+        return
+    await state.set_state(ReviewUpload.waiting)
+    await state.update_data(review_order_id=callback.data[3:], review_started=time.time())
+    await callback.message.answer(tr.t("fb_ask", lang), reply_markup=_review_cancel_kb(lang))
+    await callback.answer()
+
+
+async def _publish_review(items: list, user, order_id: str) -> int | None:
+    """Guruhga joylaydi; xabar raqamini qaytaradi. Bo'lmasa adminlarga yuboradi (None)."""
+    caption = next((m.caption or m.text for m in items if (m.caption or m.text)), "") or ""
+    text = _review_header(user)
+    if caption:
+        text += "\n\n" + html.escape(caption[:900])
+
+    async def post(chat_id) -> int:
+        media = [m for m in items if m.photo or m.video][:10]
+        if not media:
+            return (await bot.send_message(chat_id, text)).message_id
+        if len(media) == 1:
+            m = media[0]
+            if m.photo:
+                return (await bot.send_photo(chat_id, m.photo[-1].file_id, caption=text)).message_id
+            return (await bot.send_video(chat_id, m.video.file_id, caption=text)).message_id
+        group = [
+            InputMediaPhoto(media=m.photo[-1].file_id, caption=text if i == 0 else None) if m.photo
+            else InputMediaVideo(media=m.video.file_id, caption=text if i == 0 else None)
+            for i, m in enumerate(media)
+        ]
+        return (await bot.send_media_group(chat_id, group))[0].message_id
+
+    try:
+        message_id = await post(REVIEW_GROUP)
+        logger.info(f"[REVIEW] Guruhga joylandi: {user.id} (buyurtma {order_id})")
+        return message_id
+    except Exception as e:
+        logger.warning(f"[REVIEW] Guruhga joylab bo'lmadi: {e} — adminlarga yuboriladi")
+    for admin_id in all_admins():
+        try:
+            await bot.send_message(admin_id, "📸 <b>Yangi otziv</b> (guruhga joylab bo'lmadi — bot guruhda a'zomi?)")
+            await post(admin_id)
+        except Exception as e:
+            logger.warning(f"[REVIEW] Admin {admin_id} ga yuborib bo'lmadi: {e}")
+    return None
+
+
+async def _review_expired(state: FSMContext) -> bool:
+    data = await state.get_data()
+    if time.time() - float(data.get("review_started") or 0) > REVIEW_WAIT:
+        await state.clear()
+        return True
+    return False
+
+
+async def _finish_review(message: Message, state: FSMContext, items: list):
+    user = message.from_user
+    lang = tr.normalize(db.get_user_language(user.id))
+    data = await state.get_data()
+    await state.clear()
+    if time.time() - _review_last.get(user.id, 0) < REVIEW_GAP:
+        await message.answer(tr.t("fb_too_soon", lang))
+        return
+    _review_last[user.id] = time.time()
+    message_id = await _publish_review(items, user, data.get("review_order_id", "—"))
+    if message_id:
+        kb = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=tr.t("fb_view_btn", lang), url=f"{REVIEW_GROUP_URL}/{message_id}"),
+        ]])
+        await message.answer(tr.t("fb_done", lang), reply_markup=kb)
+    else:
+        await message.answer(tr.t("fb_done_admin", lang))
+
+
+@dp.message(ReviewUpload.waiting, F.photo | F.video)
+async def handle_review_media(message: Message, state: FSMContext):
+    # Albom bir nechta xabar bo'lib keladi — bir oz kutib, birga joylaymiz
+    key = message.media_group_id
+    if not key and await _review_expired(state):
+        return
+    if key:
+        first = key not in _review_albums
+        if first and await _review_expired(state):
+            return
+        _review_albums.setdefault(key, []).append(message)
+        if not first:
+            return
+        await asyncio.sleep(1.5)
+        items = _review_albums.pop(key, [message])
+    else:
+        items = [message]
+    await _finish_review(message, state, items)
+
+
+@dp.message(ReviewUpload.waiting, F.text)
+async def handle_review_text(message: Message, state: FSMContext):
+    if await _review_expired(state):
+        return
+    if message.text.startswith("/") or len(message.text.strip()) < 3:
+        lang = tr.normalize(db.get_user_language(message.from_user.id))
+        await message.answer(tr.t("fb_media_only", lang), reply_markup=_review_cancel_kb(lang))
+        return
+    await _finish_review(message, state, [message])
+
+
+@dp.message(ReviewUpload.waiting)
+async def handle_review_other(message: Message, state: FSMContext):
+    if await _review_expired(state):
+        return
+    lang = tr.normalize(db.get_user_language(message.from_user.id))
+    await message.answer(tr.t("fb_media_only", lang), reply_markup=_review_cancel_kb(lang))
 
 
 # ─── WebApp sendData (fallback) ───────────────────────────────

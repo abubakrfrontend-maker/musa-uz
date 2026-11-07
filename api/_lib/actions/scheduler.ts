@@ -5,6 +5,7 @@ import { broadcastStart } from './broadcasts.js'
 import { postToChannel } from './channel.js'
 import { maybeAutoBackup } from './backup.js'
 import { announceDailyPicks } from './daily.js'
+import { sendDueReviewRequests } from './reviews.js'
 
 /**
  * Jadval: rejalashtirilgan e'lonlar, aksiya boshlanganda avtomatik e'lon
@@ -376,6 +377,8 @@ export async function runTasks() {
   const budget = Math.max(10_000, 40_000 - (Date.now() - started))
   try { out.schedules = await runDueSchedules(budget) } catch (e) { out.schedules = { error: String(e) } }
   try { out.backup = await maybeAutoBackup() } catch (e) { out.backup = { error: String(e) } }
+  // Yetkazilgan buyurtmalar — otziv so'rovi (bir necha soatdan keyin, kunduzi)
+  try { out.reviews = await sendDueReviewRequests() } catch (e) { out.reviews = { error: String(e) } }
   const schedules = out.schedules as { more?: boolean }
   return { ...out, more: Boolean(schedules?.more) }
 }

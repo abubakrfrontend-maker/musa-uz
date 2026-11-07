@@ -9,6 +9,7 @@ import { clearOrderTracking, refreshCourierTracking } from './location.js'
 import type { Staff } from '../admin-auth.js'
 import { courierPhone, shiftActive } from '../courier-staff.js'
 import { orderLabel } from '../order-number.js'
+import { queueReviewRequest } from './reviews.js'
 import { isCashPayment } from '../pay-method.js'
 
 /**
@@ -563,7 +564,11 @@ export async function applyStatusEffects(
     )
 
     // Yetkazildi — baho so'raladi (kuryerli buyurtmada ilovadagi bitta oyna)
-    if (status === 'Yetkazildi') await sendRatingPrompt(orderId, order)
+    if (status === 'Yetkazildi') {
+      await sendRatingPrompt(orderId, order)
+      // Bir necha soatdan keyin — rasm va fikrni guruhga qoldirish taklifi
+      await queueReviewRequest(orderId, order.userId)
+    }
   }
 
   // Linko'dagi buyurtma holati ham yangilanadi (sozlamada yoqilgan bo'lsa)

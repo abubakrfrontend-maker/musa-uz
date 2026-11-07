@@ -483,3 +483,37 @@ def t(key: str, lang: str = DEFAULT, **kwargs) -> str:
     """Kalit bo'yicha matn. Noma'lum til — o'zbekcha."""
     text = TEXTS[key][normalize(lang)]
     return text.format(**kwargs) if kwargs else text
+
+
+# ─── Otziv: rasm va fikr guruhga (api/_lib/actions/reviews.ts so'rovi) ───
+TEXTS.update({
+    "fb_ask": {
+        "uz": (
+            "📸 Mahsulot rasmini yuboring — xohlasangiz rasm tagiga fikringizni ham yozing.\n\n"
+            "<i>Rasm guruhimizga ismingiz bilan joylanadi.</i>"
+        ),
+        "ru": (
+            "📸 Отправьте фото товара — при желании добавьте к нему свой отзыв.\n\n"
+            "<i>Фото будет опубликовано в нашей группе с вашим именем.</i>"
+        ),
+    },
+    "fb_cancel_btn": {"uz": "❌ Bekor qilish", "ru": "❌ Отмена"},
+    "fb_cancelled": {"uz": "Mayli, boshqa safar 😊", "ru": "Хорошо, в другой раз 😊"},
+    "fb_done": {
+        "uz": "💚 Rahmat! Fikringiz guruhimizga joylandi.",
+        "ru": "💚 Спасибо! Ваш отзыв опубликован в нашей группе.",
+    },
+    "fb_done_admin": {
+        "uz": "💚 Rahmat! Fikringiz bizga yetib keldi.",
+        "ru": "💚 Спасибо! Ваш отзыв получен.",
+    },
+    "fb_view_btn": {"uz": "👀 Guruhda ko'rish", "ru": "👀 Посмотреть в группе"},
+    "fb_media_only": {
+        "uz": "Iltimos, rasm yoki fikringizni matn qilib yuboring 🙏",
+        "ru": "Пожалуйста, отправьте фото или текст отзыва 🙏",
+    },
+    "fb_too_soon": {
+        "uz": "Fikringiz allaqachon joylandi, rahmat! 💚 Birozdan keyin yana yuborishingiz mumkin.",
+        "ru": "Ваш отзыв уже опубликован, спасибо! 💚 Можно отправить ещё чуть позже.",
+    },
+})

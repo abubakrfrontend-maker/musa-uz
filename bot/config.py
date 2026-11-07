@@ -40,6 +40,9 @@ BOT_TOKEN    = os.environ.get("BOT_TOKEN", "")
 # Bo'sh bo'lsa bot sinxronni chaqirmaydi (Vercel cron baribir ishlaydi).
 CRON_SECRET  = os.environ.get("CRON_SECRET", "")
 BOT_USERNAME = "musauz_bot"
+# Mijozlar otzivi (rasm + fikr) shu guruhga joylanadi. Bot guruhda a'zo bo'lishi kerak.
+REVIEW_GROUP     = os.environ.get("REVIEW_GROUP", "@musa_servis_group")
+REVIEW_GROUP_URL = "https://t.me/musa_servis_group"
 ADMIN_IDS    = {7203124812}   # Egalar — panel orqali o'chirib bo'lmaydi
 # BotFather /setdomain da ham aynan shu domen ko'rsatilgan bo'lishi kerak.
 MINI_APP_URL = "https://musa-delivery.vercel.app"
