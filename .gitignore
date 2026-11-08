@@ -29,3 +29,6 @@ dist/
 # Python
 __pycache__/
 *.pyc
+
+# Bot: yozilmay qolgan START navbati
+bot/pending_starts.jsonl

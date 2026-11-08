@@ -6,7 +6,7 @@ import { linkoPushOrders, linkoSyncMarketTypes } from './_lib/actions/linko-orde
 import { expireUnpaidOrders } from './_lib/actions/payments.js'
 import { fail } from './_lib/http.js'
 import { runTasks } from './_lib/actions/scheduler.js'
-import { giveawayBoard } from './_lib/actions/giveaway.js'
+import { giveawayBoardSafe } from './_lib/actions/giveaway.js'
 
 /**
  * Linko katalogini jadval bo'yicha tortadi.
@@ -51,7 +51,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Bot: «🎁 Konkurs» — ochko, reyting, ishtirok (alohida funksiya ochilmadi — Vercel cheklovi)
   if (req.query.giveaway === '1') {
     const user = typeof req.query.user === 'string' ? req.query.user : ''
-    return res.status(200).json(await giveawayBoard(user, req.query.join === '1'))
+    // Baza javob bermasa — oxirgi ro'yxat (`stale`), bot xato ko'rsatmasin
+    return res.status(200).json(await giveawayBoardSafe(user, req.query.join === '1'))
   }
 
   // Eski bot mijozlarining turini bir martada yangilash (faqat tur, boshqa maydonlar emas)

@@ -875,6 +875,8 @@ async def send_giveaway(message: Message, user_id: int, lang: str):
         text += tr.t("gw_me", lang, points=me["points"], refs=me["refs"], rank=me["rank"], total=data.get("participants", 0))
     if referral:
         text += tr.t("gw_link", lang, link=gw_link(user_id))
+    if data.get("stale"):
+        text += tr.t("gw_stale", lang)
     kb = gw_keyboard(user_id, lang, data.get("prize") or "", referral)
 
     # Rasmsiz: e'lon rasmida «Qatnashish tugmasini bosing» chizilgan — qo'shilgan odamni chalg'itardi
@@ -915,8 +917,17 @@ async def cb_giveaway_top(callback: CallbackQuery):
     lang = tr.normalize(db.get_user_language(callback.from_user.id))
     await callback.answer()
     data = await fetch_giveaway(callback.from_user.id, join=False)
-    if not data or not data.get("exists"):
+    if data is None:
+        await callback.message.answer(tr.t("gw_error", lang))
+        return
+    if not data.get("exists"):
         await callback.message.answer(tr.t("gw_none", lang))
+        return
+    if data.get("stale") and not data.get("top"):
+        await callback.message.answer(
+            tr.t("gw_stale_top", lang),
+            reply_markup=gw_keyboard(callback.from_user.id, lang, data.get("prize") or "", bool(data.get("referral"))),
+        )
         return
     medals = ["🥇", "🥈", "🥉"]
     unit = tr.t("gw_points", lang)
@@ -946,7 +957,9 @@ async def cmd_start(message: Message, state: FSMContext):
         try:
             is_new = await asyncio.to_thread(db.record_start, user.id, source, user.username, user.first_name)
         except Exception as e:
-            logger.warning(f"[SOURCE] {user.id} {source}: {e}")
+            # Baza vaqtincha ishlamasa (limit) — START yo'qolmasin: navbatga, keyin yoziladi
+            logger.warning(f"[SOURCE] {user.id} {source}: {e} — navbatga")
+            queue_start(user.id, source, user.username, user.first_name)
 
     # Do'st havolasi bilan YANGI odam keldi — taklif qilganga xabar
     if is_new and source and source.startswith("ref_"):
@@ -1661,6 +1674,68 @@ async def linko_sync_loop():
             logger.warning(f"[LINKO] sinxron bajarilmadi: {e}")
 
 
+# ─── Yozilmay qolgan START lar navbati ───
+# Firestore vaqtincha ishlamasa (2026-11-09: kunlik limit) /start yozuvi
+# yo'qolmasin — konkurs takliflari shunga bog'liq. Faylga yoziladi va baza
+# tiklanganda asl vaqti bilan yoziladi (taklif qilganga xabar ham ketadi).
+PENDING_STARTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pending_starts.jsonl")
+
+
+def queue_start(user_id: int, source: str, username, first_name) -> None:
+    try:
+        with open(PENDING_STARTS, "a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "user_id": user_id, "source": source, "username": username,
+                "first_name": first_name, "at": datetime.now(timezone.utc).isoformat(),
+            }, ensure_ascii=False) + "\n")
+    except Exception as e:
+        logger.warning(f"[SOURCE] navbatga yozilmadi {user_id}: {e}")
+
+
+async def pending_starts_loop():
+    """Har daqiqada navbatdagi START larni yozishga urinadi; baza hali ishlamasa — keyingi daqiqa."""
+    from types import SimpleNamespace
+    while True:
+        await asyncio.sleep(60)
+        if not os.path.exists(PENDING_STARTS):
+            continue
+        try:
+            with open(PENDING_STARTS, encoding="utf-8") as f:
+                items = [json.loads(line) for line in f if line.strip()]
+        except Exception as e:
+            logger.warning(f"[SOURCE] navbat o'qilmadi: {e}")
+            continue
+        done = 0
+        for item in items:
+            try:
+                is_new = await asyncio.to_thread(
+                    db.record_start, item["user_id"], item["source"],
+                    item.get("username"), item.get("first_name"), item.get("at"),
+                )
+            except Exception as e:
+                logger.info(f"[SOURCE] navbat: baza hali ishlamayapti ({e})")
+                break
+            done += 1
+            if is_new and str(item["source"]).startswith("ref_"):
+                friend = SimpleNamespace(id=item["user_id"], first_name=item.get("first_name"), username=item.get("username"))
+                await notify_referrer(item["source"][4:], friend)
+        if not done:
+            continue
+        # Yozilganlar olib tashlanadi; shu orada qo'shilganlar qoladi
+        try:
+            with open(PENDING_STARTS, encoding="utf-8") as f:
+                lines = [line for line in f if line.strip()]
+            rest = lines[done:]
+            if rest:
+                with open(PENDING_STARTS, "w", encoding="utf-8") as f:
+                    f.writelines(rest)
+            else:
+                os.remove(PENDING_STARTS)
+            logger.info(f"[SOURCE] navbatdan yozildi: {done}, qoldi: {len(rest)}")
+        except Exception as e:
+            logger.warning(f"[SOURCE] navbat yangilanmadi: {e}")
+
+
 async def scheduler_loop():
     """
     Har daqiqada: rejalashtirilgan e'lonlar, aksiya boshlanganda e'lon va
@@ -1746,6 +1821,7 @@ async def main():
         asyncio.create_task(daily_report_loop()),
         asyncio.create_task(linko_sync_loop()),
         asyncio.create_task(scheduler_loop()),
+        asyncio.create_task(pending_starts_loop()),
     ]
 
     logger.info("[BOT] Ishga tushdi ✅")

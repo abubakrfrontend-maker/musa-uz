@@ -473,7 +473,7 @@ def set_user_language(user_id: int, lang: str) -> bool:
 
 
 def record_start(user_id: int, source: str, username: str | None = None,
-                 first_name: str | None = None) -> bool:
+                 first_name: str | None = None, at: str | None = None) -> bool:
     """
     /start — trafik manbasini yozadi (source_tracking.py qoidalari bilan).
 
@@ -484,7 +484,8 @@ def record_start(user_id: int, source: str, username: str | None = None,
     from source_tracking import source_update
 
     ref = db.collection("users").document(str(user_id))
-    now = datetime.now(timezone.utc).isoformat()
+    # at — navbatdan yozilganda asl /start vaqti (bot/bot.py → pending_starts_loop)
+    now = at or datetime.now(timezone.utc).isoformat()
 
     @firestore.transactional
     def _apply(tx):

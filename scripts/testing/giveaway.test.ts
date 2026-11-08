@@ -4,7 +4,7 @@
  */
 export {}
 const g = globalThis as any
-const { giveawayBoard, giveawayConfirm, giveawayDraw, giveawayExclude, giveawayGet, giveawaySave, giveawayUndo } = await import('../../api/_lib/actions/giveaway.ts')
+const { giveawayBoard, giveawayBoardSafe, giveawayOffline, giveawayConfirm, giveawayDraw, giveawayExclude, giveawayGet, giveawaySave, giveawayUndo } = await import('../../api/_lib/actions/giveaway.ts')
 
 const failures: string[] = []
 function check(name: string, cond: boolean, extra: unknown = '') {
@@ -214,6 +214,20 @@ s = await giveawayGet()
 check('«Konkurs» tugmasi orqali qo‘shilgan ham bor', by('6002')?.tickets === 1 && by('6002')?.name === 'ID 6002', by('6002'))
 await giveawaySave(admin, { title: 'MUSA konkursi', startAt: START, winners: 3, referral: { enabled: true } })
 check('admin saqlasa yig‘ma tozalanadi', !g.__data['giveaway_cache/agg'])
+
+// ── Baza javob bermasa: oxirgi ro'yxat ──
+seed()
+await giveawaySave(admin, { title: 'MUSA konkursi', prize: 'Set', startAt: START, winners: 3, referral: { enabled: true } })
+await giveawayBoard('101')
+const realGet = g.__data
+let off = await giveawayBoardSafe('101')
+check('baza ishlasa — oddiy javob', !off.stale && off.me?.rank === 1, off)
+Object.defineProperty(g, '__data', { configurable: true, get() { throw new Error('8 RESOURCE_EXHAUSTED: Quota exceeded.') } })
+off = await giveawayBoardSafe('101')
+check('baza xato — oxirgi saqlangan ro‘yxat, Aziza 1-o‘rin', off.stale === true && off.me?.rank === 1 && off.top.length > 0 && off.prize === 'Set', off)
+off = await giveawayBoardSafe('99999')
+check('ro‘yxatda yo‘q — me null, karta baribir', off.stale === true && off.me === null && off.exists, off)
+Object.defineProperty(g, '__data', { configurable: true, writable: true, value: realGet })
 
 console.log('\nNATIJA:', failures.length ? `${failures.length} ta xato` : 'hammasi joyida')
 process.exit(failures.length ? 1 : 0)

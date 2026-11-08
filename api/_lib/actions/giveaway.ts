@@ -463,6 +463,71 @@ export async function giveawayReset(actor: Staff) {
 
 // ─── Bot uchun: ochko, reyting, ishtirok (api/linko-cron.ts ?giveaway=1) ───
 
+/** Oxirgi muvaffaqiyatli reyting (shu server nusxasi xotirasida) — baza javob bermasa ko'rsatiladi. */
+let lastBoard: { config: GiveawayConfig; done: boolean; rows: Board['rows']; winnersList: { name: string }[] } | null = null
+
+/**
+ * Baza butunlay yetib bo'lmaganda (2026-11-09: Firestore limiti / to'lov hisobi)
+ * xotirada hech narsa bo'lmasa — joriy konkursning ochiq ma'lumoti.
+ * Faqat shu konkurs uchun; tugagach (endAt) ishlatilmaydi.
+ */
+const OFFLINE_CONFIG: GiveawayConfig = {
+  ...DEFAULTS,
+  title: 'MUSA konkursi',
+  prize: "Sog'lom O'quv Mavsumi seti",
+  startAt: '2026-11-02T00:00:00.000Z',
+  endAt: '2026-11-09T13:00:00.000Z',
+  winners: 5,
+  referral: { ...DEFAULTS.referral, enabled: true },
+}
+
+const FALLBACK_TIMEOUT_MS = 7000
+
+/**
+ * Bot uchun xavfsiz: baza xato bersa yoki 7 soniyada javob bermasa —
+ * oxirgi saqlangan reyting (`stale: true`). Ishtirok keyin, baza tiklanganda,
+ * bot navbatidagi START lar orqali o'zi yoziladi.
+ */
+export async function giveawayBoardSafe(userId: string, join = false) {
+  const live = giveawayBoard(userId, join)
+  live.catch(() => {}) // kech kelgan xato funksiyani yiqitmasin
+  try {
+    return await Promise.race([
+      live,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), FALLBACK_TIMEOUT_MS)),
+    ])
+  } catch (e) {
+    console.warn('[giveaway] baza javob bermadi, oxirgi ro\'yxat:', String(e).slice(0, 200))
+    return giveawayOffline(userId)
+  }
+}
+
+export function giveawayOffline(userId: string, now = Date.now()) {
+  const memo = lastBoard
+  const config = memo?.config ?? OFFLINE_CONFIG
+  const done = memo?.done ?? false
+  if (!memo && config.endAt && Date.parse(config.endAt) <= now) throw new Error('GIVEAWAY_OFFLINE')
+  const rows = memo?.rows ?? []
+  const index = rows.findIndex((r) => r.id === userId)
+  const me = index >= 0 ? rows[index] : null
+  return {
+    stale: true,
+    exists: !!config.startAt,
+    active: isActive(config, done, now),
+    finished: done,
+    title: config.title,
+    prize: config.prize,
+    startAt: config.startAt,
+    endAt: config.endAt,
+    winners: config.winners,
+    referral: config.referral.enabled,
+    participants: rows.length,
+    me: me ? { points: me.points, refs: me.refs, rank: index + 1 } : null,
+    top: rows.slice(0, 10).map((r) => ({ name: r.name, points: r.points, refs: r.refs })),
+    winnersList: memo?.winnersList ?? [],
+  }
+}
+
 /** Hozir konkurs davom etyaptimi. */
 const isActive = (c: GiveawayConfig, done: boolean, now = Date.now()) =>
   !done && !!c.startAt && Date.parse(c.startAt) <= now && (!c.endAt || Date.parse(c.endAt) > now)
@@ -517,6 +582,7 @@ export async function giveawayBoard(userId: string, join = false) {
     index = rows.length - 1
   }
   const me = index >= 0 ? rows[index] : null
+  lastBoard = { config, done, rows, winnersList: done ? state.draws.map((d) => ({ name: publicName({ name: d.name, username: d.username } as Participant) })) : [] }
   return {
     exists: !!config.startAt,
     active,

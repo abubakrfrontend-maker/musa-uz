@@ -121,6 +121,14 @@ TEXTS = {
     },
     "gw_points": {"uz": "ochko", "ru": "очк."},
     "gw_empty_top": {"uz": "Hali ishtirokchilar yo'q — birinchi bo'ling!", "ru": "Пока нет участников — будьте первым!"},
+    "gw_stale": {
+        "uz": "\n\n⏳ <i>Reyting hozir yangilanmoqda. Ochkolaringiz va do'st takliflari saqlanadi — birozdan keyin qarang.</i>",
+        "ru": "\n\n⏳ <i>Рейтинг сейчас обновляется. Ваши очки и приглашения сохраняются — загляните чуть позже.</i>",
+    },
+    "gw_stale_top": {
+        "uz": "⏳ Reyting hozir yangilanmoqda. Ochkolaringiz va do'st takliflari saqlanadi — birozdan keyin qayta bosing.\n\n👥 Shu orada do'stlaringizni taklif qilishda davom eting!",
+        "ru": "⏳ Рейтинг сейчас обновляется. Ваши очки и приглашения сохраняются — нажмите чуть позже.\n\n👥 А пока продолжайте приглашать друзей!",
+    },
     "gw_none": {
         "uz": "Hozircha konkurs yo'q. Yangiliklarni kuzatib boring! 🙂",
         "ru": "Сейчас конкурса нет. Следите за новостями! 🙂",
