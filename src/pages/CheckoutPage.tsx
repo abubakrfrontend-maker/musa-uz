@@ -394,7 +394,7 @@ export function CheckoutPage({
                     </p>
                   )}
                   <p className="mt-0.5 text-xs" style={{ color: 'var(--muted)' }}>
-                    {quantity} × {formatPrice(product.price)}
+                    {quantity} × {formatPrice(product.price)}{product.pack ? ` (${t('product.pack', { count: product.pack })})` : ''}
                   </p>
                 </div>
                 <b className="text-sm" style={{ color: 'var(--ink)' }}>{formatPrice(product.price * quantity)}</b>

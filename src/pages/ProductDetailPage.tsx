@@ -229,12 +229,16 @@ export function ProductDetailPage({
         </p>
 
         <div className="mt-5 flex items-baseline gap-3">
-          <strong className="text-3xl" style={{ color: 'var(--ink)' }}>{formatPrice(product.price)}</strong>
-          {product.oldPrice && <del style={{ color: 'var(--faint)' }}>{formatPrice(product.oldPrice)}</del>}
+          {/* O'ramli mahsulot: 1 donasi narxi; o'ram narxi pastda va savatda */}
+          <strong className="text-3xl" style={{ color: 'var(--ink)' }}>
+            {formatPrice(product.unitPrice ?? product.price)}
+            {product.pack ? <small className="ml-1 text-base font-bold" style={{ color: 'var(--muted)' }}>{t('product.perPiece')}</small> : null}
+          </strong>
+          {product.oldPrice && <del style={{ color: 'var(--faint)' }}>{formatPrice(product.pack ? Math.round(product.oldPrice / product.pack) : product.oldPrice)}</del>}
         </div>
         {product.pack && (
           <p className="mt-1 text-sm font-bold" style={{ color: 'var(--muted)' }}>
-            {t('product.pack', { count: product.pack })} · {t('product.unitPrice', { price: formatPrice(Math.round(product.price / product.pack)) })}
+            {t('product.packTotal', { count: product.pack, price: formatPrice(product.price) })}
           </p>
         )}
         {product.promotion && (

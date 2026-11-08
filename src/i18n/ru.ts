@@ -83,6 +83,9 @@ export const ru: Record<TranslationKey, string> = {
   'product.lowStockPack': 'Осталось {count} уп.',
   'product.pack': '{count} шт',
   'product.unitPrice': '1 шт — {price}',
+  'product.perPiece': '/ шт',
+  'product.packOf': 'по {count} шт',
+  'product.packTotal': 'Продаётся по {count} шт — всего {price}',
   'product.ratingCount': 'оценок: {count}',
   'product.addedToCart': '{name} добавлен в корзину',
 

@@ -73,7 +73,7 @@ export function SearchOverlay({ query, results, onQueryChange, onClose, onOpenPr
                   {product.name}
                 </span>
                 <small className="mt-1 block font-bold" style={{ color: 'var(--brand)' }}>
-                  {formatPrice(product.price)}
+                  {formatPrice(product.unitPrice ?? product.price)}{product.pack ? ` ${t('product.perPiece')}` : ''}
                 </small>
               </span>
             </button>

@@ -188,7 +188,7 @@ export function ProductCard({ product, onOpen, onAddToCart, cartQtyOf, onChangeQ
             {/* Setda vazn o'rniga — ichida nechta mahsulot borligi */}
             {setCount > 0
               ? t('product.setItems', { n: setCount })
-              : [weight, product.pack ? t('product.pack', { count: product.pack }) : ''].filter(Boolean).join(' · ')}
+              : [weight, product.pack ? t('product.packOf', { count: product.pack }) : ''].filter(Boolean).join(' · ')}
           </p>
           {!compact && (
             <p className="product-card-rating">
@@ -216,9 +216,13 @@ export function ProductCard({ product, onOpen, onAddToCart, cartQtyOf, onChangeQ
           </div>
         ) : (
           <div className="product-card-price-block">
-            <p className="product-card-price">{formatPrice(product.price)}</p>
+            {/* O'ramli mahsulot: 1 donasi narxi (savatda — o'ram narxi) */}
+            <p className="product-card-price">
+              {formatPrice(product.unitPrice ?? product.price)}
+              {product.pack ? <small className="product-card-per"> {t('product.perPiece')}</small> : null}
+            </p>
             {product.oldPrice && !compact && (
-              <p className="product-card-old-price">{formatPrice(product.oldPrice)}</p>
+              <p className="product-card-old-price">{formatPrice(product.pack ? Math.round(product.oldPrice / product.pack) : product.oldPrice)}</p>
             )}
           </div>
         )}

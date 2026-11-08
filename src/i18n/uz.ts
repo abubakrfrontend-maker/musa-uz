@@ -88,6 +88,9 @@ export const uz = {
   'product.lowStockPack': 'Omborda {count} quti qoldi',
   'product.pack': '{count} dona',
   'product.unitPrice': '1 donasi {price}',
+  'product.perPiece': '/ dona',
+  'product.packOf': '{count} donadan',
+  'product.packTotal': '{count} donadan sotiladi — jami {price}',
   'product.ratingCount': '{count} ta baho',
   'product.addedToCart': "{name} savatga qo'shildi",
 
