@@ -73,6 +73,7 @@ s = await giveawayGet()
 check('cheklovsiz: Bobur 25 do‘st → 26 imkoniyat', by('202')?.refs === 25 && by('202')?.tickets === 26, by('202'))
 for (let i = 0; i < 25; i++) { delete g.__data[`users/7${i}0`]; delete g.__data[`start_events/r${i}`] }
 g.__data['giveaways/current'].board = null
+delete g.__data['giveaway_cache/agg']
 s = await giveawayGet()
 
 // Chiqarish
@@ -187,6 +188,32 @@ check('mini app kartasi yopildi', g.__data['settings/giveaway']?.finished === tr
 threw = ''
 try { await giveawayDraw(admin) } catch (e) { threw = (e as Error).message }
 check('tasdiqlangandan keyin tanlov yo‘q', threw.includes('yakunlangan'))
+
+// ── Yig'ma: qayta so'rovda butun jurnal o'qilmaydi (2026-11-09 limit hodisasi) ──
+seed()
+await giveawaySave(admin, { title: 'MUSA konkursi', startAt: START, winners: 3, referral: { enabled: true } })
+for (let i = 0; i < 200; i++) {
+  g.__data[`users/5${i}`] = { id: Number(`5${i}`), first_name: 'U' + i }
+  g.__data[`start_events/big${i}`] = ev(Number(`5${i}`), new Date(Date.parse('2026-10-26T00:00:00Z') + i * 60_000).toISOString(), 'ref_101', true)
+}
+g.__reads = 0
+s = await giveawayGet()
+const fullReads = g.__reads
+check('birinchi qurilish: Aziza 3 + 200 taklif', by('101')?.refs === 203, by('101'))
+g.__reads = 0
+s = await giveawayGet()
+check(`qayta so'rov arzon (${g.__reads} o'qish, birinchisi ${fullReads})`, g.__reads < 20 && fullReads > 200, { now: g.__reads, fullReads })
+check('qayta so‘rovda qayta sanalmadi', by('101')?.refs === 203 && by('101')?.starts === 2, by('101'))
+g.__data['users/6001'] = { id: 6001, first_name: 'Yangi', username: 'yangi' }
+g.__data['start_events/late1'] = ev(6001, '2026-10-26T03:21:00.000+00:00', 'ref_101', true)
+s = await giveawayGet()
+s = await giveawayGet()
+check('yangi START qo‘shildi, bir marta', by('101')?.refs === 204 && by('6001')?.starts === 1 && by('6001')?.username === 'yangi', [by('101'), by('6001')])
+g.__data['giveaway_entries/6002'] = { telegramUserId: 6002, createdAt: '2026-10-26T03:22:00.000Z' }
+s = await giveawayGet()
+check('«Konkurs» tugmasi orqali qo‘shilgan ham bor', by('6002')?.tickets === 1 && by('6002')?.name === 'ID 6002', by('6002'))
+await giveawaySave(admin, { title: 'MUSA konkursi', startAt: START, winners: 3, referral: { enabled: true } })
+check('admin saqlasa yig‘ma tozalanadi', !g.__data['giveaway_cache/agg'])
 
 console.log('\nNATIJA:', failures.length ? `${failures.length} ta xato` : 'hammasi joyida')
 process.exit(failures.length ? 1 : 0)

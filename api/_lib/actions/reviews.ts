@@ -78,8 +78,14 @@ export async function sendDueReviewRequests(limit = 25) {
   if (settings?.enabled === false) return { off: true }
 
   const now = new Date().toISOString()
-  const snap = await db.collection(COLL).where('status', '==', 'pending').get()
-  const due = snap.docs.filter((d) => String(d.data().dueAt ?? '') <= now).slice(0, limit)
+  // Faqat vaqti kelganlar o'qiladi; ishlangan yozuvdan dueAt olib tashlanadi —
+  // har daqiqada butun navbat o'qilmasin (Firestore kunlik limiti)
+  const { FieldValue } = await import('firebase-admin/firestore')
+  const snap = await db.collection(COLL).where('dueAt', '<=', now).limit(limit * 2).get()
+  const due = snap.docs.filter((d) => d.data().status === 'pending').slice(0, limit)
+  for (const d of snap.docs) {
+    if (d.data().status !== 'pending') await d.ref.update({ dueAt: FieldValue.delete() })
+  }
   let sent = 0
   let skipped = 0
   let failed = 0
@@ -96,7 +102,7 @@ export async function sendDueReviewRequests(limit = 25) {
         ? 'shu hafta so‘ralgan'
         : ''
     if (reason) {
-      await doc.ref.update({ status: 'skipped', reason, at: now })
+      await doc.ref.update({ status: 'skipped', reason, at: now, dueAt: FieldValue.delete() })
       skipped++
       continue
     }
@@ -105,7 +111,7 @@ export async function sendDueReviewRequests(limit = 25) {
       [{ text: t.send, callback_data: `fb:${orderId}` }],
       [{ text: t.group, url: REVIEW_GROUP_URL }],
     ])
-    await doc.ref.update({ status: res.ok ? 'sent' : 'failed', at: now, error: res.ok ? null : res.error })
+    await doc.ref.update({ status: res.ok ? 'sent' : 'failed', at: now, error: res.ok ? null : res.error, dueAt: FieldValue.delete() })
     if (res.ok) {
       await db.collection('users').doc(userId).set({ reviewAskedAt: now }, { merge: true })
       sent++

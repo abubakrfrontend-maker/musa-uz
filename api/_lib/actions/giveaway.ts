@@ -103,8 +103,11 @@ async function load() {
     bonus: (data.bonus && typeof data.bonus === 'object' ? data.bonus : {}) as Record<string, { points: number; reason: string; by: string; at: string }>,
     confirmedAt: (data.confirmedAt as string | undefined) ?? null,
     sent: (data.sent ?? null) as { ok: number; failed: number } | null,
+    board: (data.board ?? null) as Board | null,
   }
 }
+
+type Board = { at: string; rows: { id: string; name: string; points: number; refs: number }[] }
 
 export type Participant = {
   id: string
@@ -125,42 +128,128 @@ const displayName = (u: FirebaseFirestore.DocumentData | undefined, id: string) 
   text(u?.contactName, 60) || [u?.first_name, u?.last_name].filter(Boolean).join(' ').trim() || (u?.username ? `@${u.username}` : `ID ${id}`)
 
 /** Ishtirokchilar va imkoniyatlari (konkurs oralig'i bo'yicha). */
+/**
+ * Yig'ma: ishtirokchilar va takliflar `giveaway_cache/agg` da saqlanadi.
+ * Har safar butun jurnal (minglab START + foydalanuvchi) o'qilmaydi —
+ * faqat oxirgi `cursor` dan keyingi yozuvlar va ularning egalari.
+ * 2026-11-09: har «Konkurs» bosishda to'liq qayta hisob Firestore kunlik
+ * limitini tugatib, butun do'konni to'xtatib qo'ygan edi.
+ * Konkurs vaqti o'zgarsa (yoki admin saqlasa) — bir marta to'liq quriladi.
+ */
+type Agg = {
+  key: string
+  /** Oxirgi ko'rilgan yozuv vaqti (ms). */
+  cursor: number
+  /** cursor − OVERLAP oralig'idagi ko'rilgan yozuvlar (qayta sanalmasin). */
+  seen: string[]
+  /** id → [START soni, birinchi vaqt, yangi foydalanuvchi, ism, username] */
+  users: Record<string, [number, string, 0 | 1, string, string | null]>
+  /** [taklif qilgan, do'st] */
+  pairs: [string, string][]
+}
+const AGG_OVERLAP_MS = 2 * 60 * 1000
+const AGG_MAX_BYTES = 900_000
+const aggRef = () => adminDb().then((db) => db.collection('giveaway_cache').doc('agg'))
+const ms = (v: unknown) => {
+  const t = Date.parse(String(v ?? ''))
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** Admin saqlasa/chiqarsa — keyingi so'rovda yig'ma noldan quriladi. */
+async function resetAgg() {
+  await (await aggRef()).delete()
+}
+
+async function aggregate(config: GiveawayConfig): Promise<Agg> {
+  const db = await adminDb()
+  const ref = await aggRef()
+  const key = `${config.startAt}|${config.endAt ?? ''}`
+  const startMs = ms(config.startAt)
+  let agg: Agg | null = null
+  const snap = await ref.get()
+  if (snap.exists) {
+    try {
+      const parsed = JSON.parse(String(snap.data()?.json ?? '')) as Agg
+      if (parsed?.key === key) agg = parsed
+    } catch { /* buzilgan — qayta quriladi */ }
+  }
+  const fresh = !agg
+  if (!agg) agg = { key, cursor: startMs, seen: [], users: {}, pairs: [] }
+
+  const from = new Date(Math.max(startMs, agg.cursor - AGG_OVERLAP_MS)).toISOString()
+  // Mijozlar /start ni ham, «🎁 Konkurs» tugmasini ham (START bosmagan eski mijozlar) bosadi
+  let q = db.collection('start_events').where('createdAt', '>=', fresh ? config.startAt! : from)
+  if (config.endAt) q = q.where('createdAt', '<', config.endAt)
+  let jq = db.collection('giveaway_entries').where('createdAt', '>=', fresh ? config.startAt! : from)
+  if (config.endAt) jq = jq.where('createdAt', '<', config.endAt)
+  const [evSnap, enSnap] = await Promise.all([q.get(), jq.get()])
+  const items = [
+    ...evSnap.docs.map((d) => {
+      const e = d.data()
+      return { key: `s:${d.id}`, id: String(e.telegramUserId ?? ''), at: String(e.createdAt ?? ''), source: String(e.source ?? ''), isNew: !!e.isNewUser }
+    }),
+    ...enSnap.docs.map((d) => {
+      const e = d.data()
+      return { key: `g:${d.id}:${e.createdAt}`, id: String(e.telegramUserId ?? ''), at: String(e.createdAt ?? ''), source: 'konkurs_button', isNew: false }
+    }),
+  ]
+
+  const seen = new Set(agg.seen)
+  const touched = new Set<string>()
+  let cursor = agg.cursor
+  for (const e of items) {
+    if (seen.has(e.key)) continue
+    seen.add(e.key)
+    cursor = Math.max(cursor, ms(e.at))
+    if (!e.id) continue
+    const row = agg.users[e.id] ?? [0, e.at, 0, '', null]
+    row[0]++
+    if (e.at < row[1]) row[1] = e.at
+    if (e.isNew) row[2] = 1
+    agg.users[e.id] = row
+    touched.add(e.id)
+    const m = /^ref_(\d{3,20})$/.exec(e.source)
+    if (m && e.isNew && m[1] !== e.id) agg.pairs.push([m[1], e.id])
+  }
+
+  // Ism va username — faqat yangi kelganlarniki o'qiladi
+  const ids = [...touched]
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection('users').doc(id)))
+    for (const s of snaps) {
+      const row = agg.users[s.id]
+      if (!row) continue
+      const u = s.exists ? s.data() : undefined
+      row[3] = displayName(u, s.id)
+      row[4] = u?.username ? String(u.username) : null
+    }
+  }
+
+  // Keyingi so'rov cursor − OVERLAP dan o'qiydi — o'sha oraliqdagilar «ko'rilgan» bo'lib qolsin
+  const keep = new Set(items.filter((e) => ms(e.at) >= cursor - AGG_OVERLAP_MS || !ms(e.at)).map((e) => e.key))
+  agg.seen = [...seen].filter((k) => keep.has(k))
+  agg.cursor = cursor
+  if (fresh || touched.size) {
+    const json = JSON.stringify(agg)
+    if (json.length < AGG_MAX_BYTES) await ref.set({ json, at: new Date().toISOString() })
+    else console.warn('[giveaway] yig\'ma juda katta, saqlanmadi:', json.length)
+  }
+  return agg
+}
+
 async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Participant[]> {
   const { config, excluded, bonus } = state
   if (!config.startAt) return []
-  const db = await adminDb()
-  let q = db.collection('start_events').where('createdAt', '>=', config.startAt)
-  if (config.endAt) q = q.where('createdAt', '<', config.endAt)
-  const events = (await q.get()).docs.map((d) => d.data())
-  // Botdagi «🎁 Konkurs» tugmasini bosganlar ham ishtirokchi (START bosmagan eski mijozlar)
-  let jq = db.collection('giveaway_entries').where('createdAt', '>=', config.startAt)
-  if (config.endAt) jq = jq.where('createdAt', '<', config.endAt)
-  for (const d of (await jq.get()).docs) {
-    const e = d.data()
-    events.push({ telegramUserId: e.telegramUserId, createdAt: e.createdAt, source: 'konkurs_button', isNewUser: false })
-  }
+  const agg = await aggregate(config)
 
   const byUser = new Map<string, { starts: number; firstAt: string; isNew: boolean }>()
-  const refPairs: { from: string; to: string }[] = []
-  for (const e of events) {
-    const id = String(e.telegramUserId ?? '')
-    if (!id) continue
-    const at = String(e.createdAt ?? '')
-    const row = byUser.get(id) ?? { starts: 0, firstAt: at, isNew: false }
-    row.starts++
-    if (at < row.firstAt) row.firstAt = at
-    if (e.isNewUser) row.isNew = true
-    byUser.set(id, row)
-    const m = /^ref_(\d{3,20})$/.exec(String(e.source ?? ''))
-    if (m && e.isNewUser && m[1] !== id) refPairs.push({ from: m[1], to: id })
+  const users = new Map<string, { name: string; username: string | null }>()
+  for (const [id, [starts, firstAt, isNew, name, username]] of Object.entries(agg.users)) {
+    byUser.set(id, { starts, firstAt, isNew: !!isNew })
+    users.set(id, { name, username })
   }
-
+  const refPairs = agg.pairs.map(([from, to]) => ({ from, to }))
   const ids = [...byUser.keys()]
-  const users = new Map<string, FirebaseFirestore.DocumentData>()
-  for (let i = 0; i < ids.length; i += 300) {
-    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection('users').doc(id)))
-    for (const s of snaps) if (s.exists) users.set(s.id, s.data() ?? {})
-  }
 
   // Taklif: START bosgan yangi do'st yetarli; chiqarilgan (soxta) do'st hisoblanmaydi
   const refs = new Map<string, Set<string>>()
@@ -181,8 +270,8 @@ async function participants(state: Awaited<ReturnType<typeof load>>): Promise<Pa
       const r = refs.get(id)?.size ?? 0
       return {
         id,
-        name: displayName(u, id),
-        username: u?.username ? String(u.username) : null,
+        name: u?.name || `ID ${id}`,
+        username: u?.username ?? null,
         starts: row.starts,
         firstAt: row.firstAt,
         isNew: row.isNew,
@@ -251,6 +340,7 @@ export async function giveawaySave(actor: Staff, body: Record<string, unknown>) 
   if (!config.startAt) throw new Error('Boshlanish vaqtini kiriting')
   if (config.endAt && config.endAt <= config.startAt) throw new Error('Tugash vaqti boshlanishidan keyin bo‘lishi kerak')
   await state.ref.set({ config, board: null, updatedAt: new Date().toISOString(), updatedBy: actor.name || actor.email }, { merge: true })
+  await resetAgg()
   await publish(config, false)
   return { ok: true }
 }
@@ -367,6 +457,7 @@ export async function giveawayReset(actor: Staff) {
   if (snap.exists) await db.collection('giveaways').add({ ...snap.data(), archivedAt: new Date().toISOString(), archivedBy: actor.name || actor.email })
   await state.ref.delete()
   await db.collection('settings').doc('giveaway').delete()
+  await resetAgg()
   return { ok: true }
 }
 
@@ -409,16 +500,22 @@ export async function giveawayBoard(userId: string, join = false) {
     }
   }
 
-  const cached = (await state.ref.get()).data()?.board as { at: string; rows: { id: string; name: string; points: number; refs: number }[] } | undefined
+  const cached = state.board
   let rows = cached?.rows ?? []
-  if (!cached || joinedNow || Date.now() - Date.parse(cached.at) > BOARD_TTL_MS) {
+  // Yangi qo'shilgan uchun qayta hisoblanmaydi — ro'yxat oxiriga 1 ochko bilan
+  // (keyingi yangilanishda o'z o'rniga tushadi). Har bosishda qayta hisob limitni tugatgan edi.
+  if (!cached || Date.now() - Date.parse(cached.at) > BOARD_TTL_MS) {
     const list = (await participants(state)).filter((p) => !p.excluded)
     rows = [...list].sort(byRank)
       .map((p) => ({ id: p.id, name: publicName(p), points: p.tickets, refs: p.refs }))
     await state.ref.set({ board: { at: new Date().toISOString(), rows } }, { merge: true })
   }
 
-  const index = rows.findIndex((r) => r.id === userId)
+  let index = rows.findIndex((r) => r.id === userId)
+  if (index < 0 && joinedNow) {
+    rows = [...rows, { id: userId, name: 'Ishtirokchi', points: 1, refs: 0 }]
+    index = rows.length - 1
+  }
   const me = index >= 0 ? rows[index] : null
   return {
     exists: !!config.startAt,
