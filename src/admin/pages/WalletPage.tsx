@@ -13,7 +13,7 @@ type Settings = { enabled: boolean; perOrderMax: number; welcomeAmount: number; 
 type Grant = { id: string; amount: number; note?: string; count: number; by: string; at: string; expiresAt?: string }
 type Tx = { userId: string; amount: number; type: 'order' | 'refund' | 'grant' | 'welcome' | 'claim'; orderId?: string; note?: string; by?: string; at: string; balanceAfter?: number }
 type State = { settings: Settings; grants: Grant[]; recent: Tx[] }
-type Found = { id: string; name: string; username: string | null; balance: number; expiresAt: string | null; expired: boolean; history: Tx[] }
+type Found = { id: string; name: string; username: string | null; balance: number; expiresAt: string | null; expired: boolean; offer: number; claimedAt: string | null; history: Tx[] }
 
 const TYPE: Record<Tx['type'], string> = {
   order: 'Buyurtmada ishlatildi',
@@ -142,6 +142,28 @@ export function WalletPage({ owner }: { owner: boolean }) {
               >
                 {busy === 'one' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {sum(oneAmount) ? signed(sum(oneAmount)) : 'Summa kiriting'}
               </button>
+              {/* Shartli: pul darhol tushmaydi — mijoz kanal/guruhga obuna bo'lib o'zi oladi (sinov uchun ham) */}
+              <button
+                className="adm-btn adm-btn--ghost mt-2 w-full"
+                disabled={!owner || !!busy || sum(oneAmount) < 1000}
+                onClick={async () => {
+                  const amount = sum(oneAmount)
+                  if (!window.confirm(`${found.name}: ${formatPrice(amount)} «Tasdiqlab olish» orqali (obuna sharti bilan) yuborilsinmi?`)) return
+                  const r = await run<{ notified: boolean }>('offer', { action: 'wallet.offer', user: found.id, amount, notify })
+                  if (r) {
+                    show(`Taklif qo‘yildi${r.notified ? ' · xabar yuborildi' : ''}`)
+                    setOneAmount('')
+                    setFound(await run<Found>('lookup', { action: 'wallet.lookup', user: found.id }))
+                  }
+                }}
+              >
+                {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <span aria-hidden="true">🎁</span>} Tasdiqlab olish orqali yuborish (obuna sharti bilan)
+              </button>
+              {(found.offer > 0 || found.claimedAt) && (
+                <p className="mt-2 text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                  {found.offer > 0 ? `Kutilmoqda: ${formatPrice(found.offer)} — mijoz hali tasdiqlab olmagan` : `Tasdiqlab olgan: ${when(found.claimedAt!)}`}
+                </p>
+              )}
               {found.history.length > 0 && (
                 <ul className="mt-3 grid gap-1 text-xs">
                   {found.history.map((t, i) => (

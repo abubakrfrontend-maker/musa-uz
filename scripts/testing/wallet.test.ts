@@ -5,7 +5,7 @@
 export {}
 const g = globalThis as any
 const { default: ordersHandler } = await import('../../api/orders.ts')
-const { refundWallet, walletClaim, walletGrant, walletGrantAll, walletSave, walletUse, welcomeWallet, WALLET_DEFAULTS } = await import('../../api/_lib/actions/wallet.ts')
+const { refundWallet, walletClaim, walletGrant, walletGrantAll, walletOffer, walletSave, walletUse, welcomeWallet, WALLET_DEFAULTS } = await import('../../api/_lib/actions/wallet.ts')
 
 const failures: string[] = []
 function check(name: string, cond: boolean, extra: unknown = '') {
@@ -157,6 +157,19 @@ check('admin: summa va Instagram saqlandi', g.__data['settings/wallet'].claimAmo
 threw = ''
 try { await walletSave(admin, { perOrderMax: 15000, welcomeAmount: 0, minOrder: 0, validDays: 30, claimAmount: 50000, instagramUrl: 'javascript:alert(1)' }) } catch (e) { threw = (e as Error).message }
 check('noto‘g‘ri Instagram havolasi saqlanmaydi', threw.includes('Instagram'), threw)
+// 10) Bitta mijozga taklif (umumiy summa 0)
+g.__data['settings/wallet'].claimAmount = 0
+g.__data['users/601'] = { id: 601, username: 'sinov', language: 'uz' }
+members['@musa_servise'].add(601); members['@musa_servis_group'].add(601)
+g.__sent = []
+const off: any = await walletOffer(admin, { user: '@sinov', amount: 50000 })
+check('taklif: pul darhol tushmaydi, walletOffer qo‘yildi, tugmali xabar', off.ok && !g.__data['users/601'].walletBalance && g.__data['users/601'].walletOffer === 50000 && g.__sent.some((m: any) => m.chatId === '601' && JSON.stringify(m.rows).includes('startapp=q')), g.__sent)
+c = await walletClaim('601')
+check('taklif bo‘yicha oladi (umumiy 0 bo‘lsa ham), taklif o‘chadi', c.ok && c.amount === 50000 && g.__data['users/601'].walletBalance === 50000 && g.__data['users/601'].walletOffer === undefined, g.__data['users/601'])
+c = await walletClaim('601')
+check('taklifni ikkinchi marta olmaydi', c.ok && c.already && g.__data['users/601'].walletBalance === 50000)
+c = await walletClaim('505')
+check('taklifsiz mijoz — o‘chiq', !c.ok && c.off === true)
 delete g.__tgCall
 
 console.log(failures.length ? `\nXATOLAR: ${failures.length}` : '\nNATIJA: hammasi joyida')

@@ -98,6 +98,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'wallet.save': 'Bonus karta sozlandi',
   'wallet.grantAll': 'Bonus karta: hammaga summa tashlandi',
   'wallet.grant': 'Bonus karta: mijozga summa',
+  'wallet.offer': 'Bonus karta: «Tasdiqlab olish» taklifi',
   'giveaway.exclude': 'Konkurs ishtirokchisi chiqarildi/qaytarildi',
   'giveaway.draw': 'Konkurs: g‘olib aniqlandi',
   'giveaway.undo': 'Konkurs: g‘olib bekor qilindi',

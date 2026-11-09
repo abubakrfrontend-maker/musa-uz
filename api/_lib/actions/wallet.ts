@@ -1,6 +1,6 @@
 import { adminDb } from '../firebase-admin.js'
 import type { Staff } from '../admin-auth.js'
-import { escapeHtml, sendMessage, telegramCall } from '../telegram.js'
+import { escapeHtml, sendMessage, sendRows, telegramCall } from '../telegram.js'
 import { userLang, type Lang } from '../i18n.js'
 
 /**
@@ -23,6 +23,8 @@ import { userLang, type Lang } from '../i18n.js'
  * bir marta o'zi oladi — Telegram kanal va guruhga obuna bo'lgach (bot
  * getChatMember bilan tekshiradi). Instagram tekshirib bo'lmaydi — faqat havola.
  * Olgan — `users.walletClaimedAt`.
+ * Bitta mijozga (sinov yoki alohida taklif): admin `users.walletOffer` qo'yadi —
+ * umumiy summa 0 bo'lsa ham shu mijozga qulf karta chiqadi (walletOffer).
  */
 
 export type WalletSettings = {
@@ -234,6 +236,8 @@ export async function walletLookup(body: Record<string, unknown>) {
     balance: Number(u.walletBalance) || 0,
     expiresAt: typeof u.walletExpiresAt === 'string' ? u.walletExpiresAt : null,
     expired: !walletLive(u),
+    offer: money(u.walletOffer, 0),
+    claimedAt: typeof u.walletClaimedAt === 'string' ? u.walletClaimedAt : null,
     history: txs.docs.map((d) => d.data()).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 15),
   }
 }
@@ -293,13 +297,13 @@ export async function walletClaim(uid: string) {
   if (!/^\d{3,20}$/.test(uid)) throw new Error('Foydalanuvchi aniqlanmadi')
   const db = await adminDb()
   const settings = readWalletSettings((await db.collection('settings').doc('wallet').get()).data())
-  if (!settings.enabled || settings.claimAmount <= 0) return { ok: false as const, off: true, missing: [] as string[] }
   const ref = db.collection('users').doc(uid)
   const before = (await ref.get()).data()
-  if (before?.courier === true) return { ok: false as const, off: true, missing: [] as string[] }
   if (before?.walletClaimedAt) {
     return { ok: true as const, already: true, amount: 0, balance: liveBalance(before), expiresAt: String(before.walletExpiresAt ?? '') }
   }
+  const amount = settings.claimAmount > 0 ? settings.claimAmount : money(before?.walletOffer, 0)
+  if (!settings.enabled || amount <= 0 || before?.courier === true) return { ok: false as const, off: true, missing: [] as string[] }
 
   const checks = await Promise.all(CLAIM_CHATS.map(async (c) => ((await isMember(c.chat, Number(uid))) ? null : c.key)))
   const missing = checks.filter((k): k is (typeof CLAIM_CHATS)[number]['key'] => k !== null)
@@ -307,13 +311,49 @@ export async function walletClaim(uid: string) {
 
   const at = new Date().toISOString()
   const expiresAt = expiryFrom(settings)
+  const { FieldValue } = await import('firebase-admin/firestore')
   const result = await db.runTransaction(async (tx) => {
     const user = (await tx.get(ref)).data() ?? {}
     if (user.walletClaimedAt) return { already: true, balance: liveBalance(user), expiresAt: String(user.walletExpiresAt ?? '') }
-    const balance = liveBalance(user) + settings.claimAmount
-    tx.set(ref, { walletBalance: balance, walletExpiresAt: expiresAt, walletClaimedAt: at, walletInit: true }, { merge: true })
-    tx.set(db.collection('wallet_tx').doc(), { userId: uid, amount: settings.claimAmount, type: 'claim', at, balanceAfter: balance })
+    const balance = liveBalance(user) + amount
+    tx.set(ref, { walletBalance: balance, walletExpiresAt: expiresAt, walletClaimedAt: at, walletInit: true, walletOffer: FieldValue.delete() }, { merge: true })
+    tx.set(db.collection('wallet_tx').doc(), { userId: uid, amount, type: 'claim', at, balanceAfter: balance })
     return { already: false, balance, expiresAt }
   })
-  return { ok: true as const, already: result.already, amount: result.already ? 0 : settings.claimAmount, balance: result.balance, expiresAt: result.expiresAt }
+  return { ok: true as const, already: result.already, amount: result.already ? 0 : amount, balance: result.balance, expiresAt: result.expiresAt }
+}
+
+/** Xabardagi tugma: ilova profilda, «Tasdiqlab olish» oynasi ochiq (src/components/wallet/WalletCard.tsx). */
+export const CLAIM_LINK = `https://t.me/musauz_bot?startapp=q${Buffer.from('page=profile&wallet=claim').toString('base64url')}`
+
+const OFFER_TEXT: Record<Lang, (amount: string) => { text: string; button: string }> = {
+  uz: (a) => ({
+    text: `🎁 <b>Sizga ${a} sovg'a!</b>\n\nMUSA bonus kartangizga <b>${a}</b> tayyorlab qo'ydik. Olish juda oson: «✅ Tasdiqlab olish» tugmasini bosing, Telegram kanal va guruhimizga obuna bo'ling — pul darhol kartangizga tushadi!`,
+    button: '✅ Tasdiqlab olish',
+  }),
+  ru: (a) => ({
+    text: `🎁 <b>Вам подарок — ${a}!</b>\n\nМы подготовили <b>${a}</b> на вашу бонусную карту MUSA. Получить просто: нажмите «✅ Получить», подпишитесь на наш Telegram-канал и группу — деньги сразу поступят на карту!`,
+    button: '✅ Получить',
+  }),
+}
+
+/**
+ * Bitta mijozga «Tasdiqlab olish» taklifi (sinov yoki alohida sovg'a):
+ * pul darhol tushmaydi — mijoz obuna bo'lib o'zi oladi. Oldin olgan bo'lsa,
+ * qayta taklif qilinadi (admin qarori).
+ */
+export async function walletOffer(actor: Staff, body: Record<string, unknown>) {
+  const amount = money(body.amount, 0)
+  if (amount < 1000) throw new Error('Summa kamida 1 000 so‘m bo‘lsin')
+  const snap = await findUser(body.user)
+  if (snap.data()?.courier === true) throw new Error('Kuryerga bonus berilmaydi')
+  const { FieldValue } = await import('firebase-admin/firestore')
+  await snap.ref.set({ walletOffer: amount, walletClaimedAt: FieldValue.delete(), walletOfferBy: actor.name || actor.email, walletOfferAt: new Date().toISOString() }, { merge: true })
+  let notified = false
+  if (body.notify !== false) {
+    const m = OFFER_TEXT[await userLang(snap.id)](escapeHtml(som(amount)))
+    const res = await sendRows(snap.id, m.text, [[{ text: m.button, url: CLAIM_LINK }]])
+    notified = res.ok
+  }
+  return { ok: true, id: snap.id, amount, notified }
 }

@@ -272,6 +272,8 @@ export type UserProfile = {
   walletExpiresAt?: string
   /** «Tasdiqlab olish» bajarilgan vaqt (kanal/guruh obunasi) — bo'lmasa karta qulfda. */
   walletClaimedAt?: string
+  /** Shaxsiy «Tasdiqlab olish» taklifi (admin, bitta mijozga) — umumiy summa 0 bo'lsa ham. */
+  walletOffer?: number
   /**
    * Savat — qurilmalar orasida saqlanishi uchun profilda ham turadi.
    *

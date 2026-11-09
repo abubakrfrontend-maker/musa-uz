@@ -15,7 +15,7 @@ import { homeBannersSave } from '../_lib/actions/home.js'
 import { voicesSave, voicesUpload } from '../_lib/actions/voices.js'
 import { customerUpdate } from '../_lib/actions/customers.js'
 import { sourcesStats } from '../_lib/actions/sources.js'
-import { walletGet, walletGrant, walletGrantAll, walletLookup, walletSave } from '../_lib/actions/wallet.js'
+import { walletGet, walletGrant, walletGrantAll, walletLookup, walletOffer, walletSave } from '../_lib/actions/wallet.js'
 import { giveawayConfirm, giveawayDraw, giveawayExclude, giveawayGet, giveawayReset, giveawaySave, giveawayUndo } from '../_lib/actions/giveaway.js'
 import { dailyGet, dailyPreview, dailySave, dailySendNow, dailyTest } from '../_lib/actions/daily.js'
 import { paymentCheck, paymentWebhook, settingsSave, settingsTestGroup } from '../_lib/actions/settings.js'
@@ -98,6 +98,7 @@ const HANDLERS: Record<string, Handler> = {
   'wallet.save': (staff, body) => (requireOwner(staff), walletSave(staff, body)),
   'wallet.grantAll': (staff, body) => (requireOwner(staff), walletGrantAll(staff, body)),
   'wallet.grant': (staff, body) => (requireOwner(staff), walletGrant(staff, body)),
+  'wallet.offer': (staff, body) => (requireOwner(staff), walletOffer(staff, body)),
   'category.save': (staff, body) => (requireCatalogAccess(staff), categorySave(body)),
   'category.delete': (staff, body) => (requireCatalogAccess(staff), categoryDelete(body)),
   'promo.save': (staff, body) => (requireCatalogAccess(staff), promoSave(body)),

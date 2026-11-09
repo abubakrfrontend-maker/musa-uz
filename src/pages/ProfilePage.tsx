@@ -97,6 +97,7 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
           holder={userName}
           balance={walletBalance}
           claimed={walletClaimed}
+          offer={profile?.walletOffer}
           expiresAt={profile?.walletExpiresAt ?? WALLET_DEMO_EXPIRES}
           onShop={() => onNavigate('catalog')}
         />
