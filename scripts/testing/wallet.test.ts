@@ -5,7 +5,7 @@
 export {}
 const g = globalThis as any
 const { default: ordersHandler } = await import('../../api/orders.ts')
-const { refundWallet, walletGrant, walletGrantAll, walletUse, welcomeWallet, WALLET_DEFAULTS } = await import('../../api/_lib/actions/wallet.ts')
+const { refundWallet, walletClaim, walletGrant, walletGrantAll, walletSave, walletUse, welcomeWallet, WALLET_DEFAULTS } = await import('../../api/_lib/actions/wallet.ts')
 
 const failures: string[] = []
 function check(name: string, cond: boolean, extra: unknown = '') {
@@ -120,6 +120,44 @@ try { await walletGrant(admin, { user: '@bobur', amount: -100000 }) } catch (e) 
 check('manfiyga tushmaydi', threw.includes('Balansda') && g.__data['users/2'].walletBalance === 67000, threw)
 const minus = await walletGrant(admin, { user: '@bobur', amount: -7000 })
 check('ayirish ishlaydi (xabarsiz)', minus.balance === 60000 && !minus.notified)
+
+// 9) «Tasdiqlab olish»: kanal va guruh obunasi
+const members: Record<string, Set<number>> = { '@musa_servise': new Set([501, 502]), '@musa_servis_group': new Set([501]) }
+g.__tgCall = (method: string, body: any) => {
+  if (method !== 'getChatMember') return { ok: true, result: {} }
+  if (body.chat_id === 'broken') return { ok: false, error: 'Bad Request: chat not found' }
+  return { ok: true, result: { status: members[body.chat_id]?.has(body.user_id) ? 'member' : 'left' } }
+}
+g.__data['settings/wallet'] = { enabled: true, perOrderMax: 15000, minOrder: 200000, validDays: 30, claimAmount: 50000 }
+g.__data['users/501'] = { id: 501 }
+g.__data['users/502'] = { id: 502 }
+let c: any = await walletClaim('502')
+check('guruhga obuna emas — olmaydi, «group» yetishmaydi', !c.ok && c.missing.join() === 'group' && !g.__data['users/502'].walletBalance, c)
+g.__data['users/503'] = { id: 503 }
+c = await walletClaim('503')
+check('hech qayerga obuna emas — ikkalasi', !c.ok && c.missing.join() === 'channel,group', c)
+c = await walletClaim('501')
+const until = Date.parse(g.__data['users/501'].walletExpiresAt) - Date.now()
+check('obuna — 50 000 tushdi, muddat 30 kun, belgi qo‘yildi', c.ok && c.amount === 50000 && g.__data['users/501'].walletBalance === 50000 && !!g.__data['users/501'].walletClaimedAt && until > 29.9 * 864e5, c)
+check('tarixda «claim»', Object.values(g.__data).some((v: any) => v?.type === 'claim' && v.userId === '501' && v.amount === 50000))
+c = await walletClaim('501')
+check('ikkinchi marta tushmaydi', c.ok && c.already && g.__data['users/501'].walletBalance === 50000, c)
+members['@musa_servis_group'].add(502)
+c = await walletClaim('502')
+check('obuna bo‘lgach — oladi', c.ok && g.__data['users/502'].walletBalance === 50000)
+g.__data['users/504'] = { id: 504, courier: true }
+c = await walletClaim('504')
+check('kuryer olmaydi', !c.ok && !g.__data['users/504'].walletBalance)
+g.__data['settings/wallet'].claimAmount = 0
+g.__data['users/505'] = { id: 505 }
+c = await walletClaim('505')
+check('summa 0 — taklif o‘chiq', !c.ok && c.off === true)
+await walletSave(admin, { perOrderMax: 15000, welcomeAmount: 0, minOrder: 200000, validDays: 30, claimAmount: 50000, instagramUrl: 'https://instagram.com/musa.uz' })
+check('admin: summa va Instagram saqlandi', g.__data['settings/wallet'].claimAmount === 50000 && g.__data['settings/wallet'].instagramUrl === 'https://instagram.com/musa.uz')
+threw = ''
+try { await walletSave(admin, { perOrderMax: 15000, welcomeAmount: 0, minOrder: 0, validDays: 30, claimAmount: 50000, instagramUrl: 'javascript:alert(1)' }) } catch (e) { threw = (e as Error).message }
+check('noto‘g‘ri Instagram havolasi saqlanmaydi', threw.includes('Instagram'), threw)
+delete g.__tgCall
 
 console.log(failures.length ? `\nXATOLAR: ${failures.length}` : '\nNATIJA: hammasi joyida')
 process.exit(failures.length ? 1 : 0)

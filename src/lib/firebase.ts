@@ -163,8 +163,8 @@ export async function getDeliverySettings(): Promise<DeliverySettings> {
 }
 
 /** Bonus karta sozlamasi — server bilan bir xil standart (api/_lib/actions/wallet.ts). */
-export type WalletSettings = { enabled: boolean; perOrderMax: number; minOrder: number }
-export const WALLET_FALLBACK: WalletSettings = { enabled: true, perOrderMax: 15000, minOrder: 200000 }
+export type WalletSettings = { enabled: boolean; perOrderMax: number; minOrder: number; claimAmount: number; instagramUrl: string }
+export const WALLET_FALLBACK: WalletSettings = { enabled: true, perOrderMax: 15000, minOrder: 200000, claimAmount: 0, instagramUrl: '' }
 let walletCache: Promise<WalletSettings> | null = null
 
 export function getWalletSettings(): Promise<WalletSettings> {
@@ -173,10 +173,14 @@ export function getWalletSettings(): Promise<WalletSettings> {
       const data = snap.data()
       const max = Math.round(Number(data?.perOrderMax))
       const min = Math.round(Number(data?.minOrder))
+      const claim = Math.round(Number(data?.claimAmount))
+      const insta = typeof data?.instagramUrl === 'string' && /^https:\/\/(www\.)?instagram\.com\//.test(data.instagramUrl) ? data.instagramUrl : ''
       return {
         enabled: data?.enabled !== false,
         perOrderMax: Number.isFinite(max) && max > 0 ? max : WALLET_FALLBACK.perOrderMax,
         minOrder: Number.isFinite(min) && min >= 0 ? min : WALLET_FALLBACK.minOrder,
+        claimAmount: Number.isFinite(claim) && claim >= 0 ? claim : WALLET_FALLBACK.claimAmount,
+        instagramUrl: insta,
       }
     })
     .catch(() => {

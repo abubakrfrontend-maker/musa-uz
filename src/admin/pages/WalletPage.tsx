@@ -9,9 +9,9 @@ import { useToast } from '../components/Toast'
  * Hisob-kitob serverda (api/_lib/actions/wallet.ts); balans — users/{id}.walletBalance.
  */
 
-type Settings = { enabled: boolean; perOrderMax: number; welcomeAmount: number; minOrder: number; validDays: number }
+type Settings = { enabled: boolean; perOrderMax: number; welcomeAmount: number; minOrder: number; validDays: number; claimAmount: number; instagramUrl: string }
 type Grant = { id: string; amount: number; note?: string; count: number; by: string; at: string; expiresAt?: string }
-type Tx = { userId: string; amount: number; type: 'order' | 'refund' | 'grant' | 'welcome'; orderId?: string; note?: string; by?: string; at: string; balanceAfter?: number }
+type Tx = { userId: string; amount: number; type: 'order' | 'refund' | 'grant' | 'welcome' | 'claim'; orderId?: string; note?: string; by?: string; at: string; balanceAfter?: number }
 type State = { settings: Settings; grants: Grant[]; recent: Tx[] }
 type Found = { id: string; name: string; username: string | null; balance: number; expiresAt: string | null; expired: boolean; history: Tx[] }
 
@@ -20,6 +20,7 @@ const TYPE: Record<Tx['type'], string> = {
   refund: 'Bekor — qaytdi',
   grant: 'Admin',
   welcome: 'Yangi mijoz bonusi',
+  claim: 'Tasdiqlab oldi (obuna)',
 }
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ru-RU')
 const when = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -167,7 +168,12 @@ export function WalletPage({ owner }: { owner: boolean }) {
               <label className="adm-label">Yangi mijozga avtomatik (so‘m, 0 — yo‘q)<input className="adm-input mt-1" inputMode="numeric" value={form.welcomeAmount} onChange={(e) => setForm({ ...form, welcomeAmount: sum(e.target.value) })} /></label>
               <label className="adm-label">Bonus bilan minimal buyurtma (so‘m)<input className="adm-input mt-1" inputMode="numeric" value={form.minOrder} onChange={(e) => setForm({ ...form, minOrder: sum(e.target.value) })} /></label>
               <label className="adm-label">Amal qilish muddati (kun)<input className="adm-input mt-1" inputMode="numeric" value={form.validDays} onChange={(e) => setForm({ ...form, validDays: sum(e.target.value) })} /></label>
+              <label className="adm-label">«Tasdiqlab olish» summasi (so‘m, 0 — o‘chiq)<input className="adm-input mt-1" inputMode="numeric" value={form.claimAmount} onChange={(e) => setForm({ ...form, claimAmount: sum(e.target.value) })} /></label>
+              <label className="adm-label">Instagram sahifa (shartlarda)<input className="adm-input mt-1" inputMode="url" placeholder="https://instagram.com/…" value={form.instagramUrl} onChange={(e) => setForm({ ...form, instagramUrl: e.target.value.trim() })} /></label>
             </div>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>
+              «Tasdiqlab olish»: har mijoz summani bir marta o‘zi oladi — Telegram kanal (@musa_servise) va guruhga (@musa_servis_group) obuna bo‘lgach, bot tekshiradi. Instagram tekshirilmaydi, faqat havola ko‘rsatiladi (bo‘sh bo‘lsa — qadam ko‘rinmaydi).
+            </p>
             <p className="text-xs" style={{ color: 'var(--muted)' }}>
               Yangi mijoz bonusi — ilovani BIRINCHI ochganda bir marta tushadi. «Hammaga tashlash» olganlarga qayta tushmaydi. Muddat har yangi tushumda hozirdan boshlab hisoblanadi. Bonussiz buyurtmaning minimal summasi — Sozlamalar → Yetkazib berish.
             </p>

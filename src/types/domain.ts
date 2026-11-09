@@ -270,6 +270,8 @@ export type UserProfile = {
   walletBalance?: number
   /** Bonus qachongacha amal qiladi (ISO). O'tgan bo'lsa — balans ishlatilmaydi. */
   walletExpiresAt?: string
+  /** «Tasdiqlab olish» bajarilgan vaqt (kanal/guruh obunasi) — bo'lmasa karta qulfda. */
+  walletClaimedAt?: string
   /**
    * Savat — qurilmalar orasida saqlanishi uchun profilda ham turadi.
    *

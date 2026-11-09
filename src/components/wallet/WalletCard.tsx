@@ -6,6 +6,8 @@ import { formatPrice } from '../../data'
 import { useT } from '../../i18n'
 import { getWalletSettings, WALLET_FALLBACK, type WalletSettings } from '../../lib/firebase'
 import { hapticFeedback } from '../../utils/telegram'
+import { launchParams } from '../../utils/launch'
+import { ClaimSheet } from './ClaimSheet'
 import { fullDate, shortDate, walletExpired } from './terms'
 import './wallet.css'
 
@@ -13,6 +15,8 @@ type Props = {
   userId: number
   holder: string
   balance: number
+  /** «Tasdiqlab olish» bajarilganmi (bo'lmasa — qulf, shartlar oynasi). */
+  claimed: boolean
   /** Bonus qachongacha amal qiladi (ISO). */
   expiresAt?: string
   onShop: () => void
@@ -47,13 +51,17 @@ function useCountUp(value: number) {
  * Bonus karta — profil tepasida. Balans `users/{id}.walletBalance` dan
  * (jonli). Bosilsa «Qanday ishlatiladi» oynasi chiqadi.
  */
-export function WalletCard({ userId, holder, balance, expiresAt, onShop }: Props) {
+export function WalletCard({ userId, holder, balance, claimed, expiresAt, onShop }: Props) {
   const t = useT()
   // Darhol standart bilan chiziladi (karta «sakrab» chiqmasin); admin o'chirgan bo'lsa yashirinadi
   const [settings, setSettings] = useState<WalletSettings>(WALLET_FALLBACK)
   const [open, setOpen] = useState(false)
+  // Xabardagi «Tasdiqlab olish» tugmasi (?wallet=claim) — oyna darhol ochiladi
+  const [claimOpen, setClaimOpen] = useState(() => !claimed && launchParams().get('wallet') === 'claim')
+  const locked = !claimed && settings.claimAmount > 0
   const expired = walletExpired(expiresAt)
-  const shown = useCountUp(expired ? 0 : balance)
+  const shown = useCountUp(locked ? settings.claimAmount : expired ? 0 : balance)
+  const tap = () => { hapticFeedback('light'); if (locked) setClaimOpen(true); else setOpen(true) }
 
   useEffect(() => {
     let alive = true
@@ -61,14 +69,15 @@ export function WalletCard({ userId, holder, balance, expiresAt, onShop }: Props
     return () => { alive = false }
   }, [])
 
-  if (!settings.enabled) return null
+  // Taklif hali yoqilmagan (summa 0) va pul yo'q — karta ko'rinmaydi (e'londan oldin sir qolsin)
+  if (!settings.enabled || (!claimed && !locked && balance <= 0)) return null
 
   return (
     <>
       <button
         type="button"
-        className="wcard"
-        onClick={() => { hapticFeedback('light'); setOpen(true) }}
+        className={'wcard' + (locked ? ' wcard--locked' : '')}
+        onClick={tap}
         aria-label={`${t('wallet.cardTitle')}: ${formatPrice(balance)}`}
       >
         <span className="wcard__shine" aria-hidden="true" />
@@ -78,7 +87,9 @@ export function WalletCard({ userId, holder, balance, expiresAt, onShop }: Props
             <img src={mark} alt="" />
             <b>MUSA</b>
           </span>
-          <span className="wcard__title">{t('wallet.cardTitle')}</span>
+          {locked
+            ? <span className="wcard__lock">🔒 {t('wallet.lockedTag')}</span>
+            : <span className="wcard__title">{t('wallet.cardTitle')}</span>}
         </span>
 
         <span className="wcard__mid">
@@ -89,7 +100,7 @@ export function WalletCard({ userId, holder, balance, expiresAt, onShop }: Props
         </span>
 
         <span className="wcard__balance">
-          <small>{t('wallet.balance')}</small>
+          <small>{locked ? t('wallet.waiting') : t('wallet.balance')}</small>
           <b>{formatPrice(shown)}</b>
         </span>
 
@@ -97,14 +108,28 @@ export function WalletCard({ userId, holder, balance, expiresAt, onShop }: Props
 
         <span className="wcard__bottom">
           <span className="wcard__holder">{holder.toUpperCase()}</span>
-          {expired ? (
+          {locked ? null : expired ? (
             <span className="wcard__expired">{t('wallet.expired')}</span>
           ) : expiresAt ? (
             <span className="wcard__valid"><small>{t('wallet.validThru')}</small>{shortDate(expiresAt)}</span>
           ) : null}
         </span>
       </button>
-      <p className="wcard-hint">💳 {t('wallet.tapHint')}</p>
+      {locked ? (
+        <button type="button" className="wl-claim-btn" onClick={tap}>
+          🎁 {t('wallet.claimCta', { amount: formatPrice(settings.claimAmount) })}
+        </button>
+      ) : (
+        <p className="wcard-hint">💳 {t('wallet.tapHint')}</p>
+      )}
+
+      {claimOpen && (
+        <ClaimSheet
+          settings={settings}
+          onClose={() => setClaimOpen(false)}
+          onShop={() => { setClaimOpen(false); onShop() }}
+        />
+      )}
 
       {open && (
         <HowToSheet

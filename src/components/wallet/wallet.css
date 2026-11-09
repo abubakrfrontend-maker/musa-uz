@@ -137,3 +137,51 @@
 .wl-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-sm); transition: left 0.2s; }
 .wl-use.is-on .wl-switch { background: var(--brand); }
 .wl-use.is-on .wl-switch::after { left: 22px; }
+
+/* ── «Tasdiqlab olish» (qulfdagi karta) ── */
+.wcard--locked { animation: wcardIn 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, wcardGlow 2.4s ease-in-out 0.8s infinite; }
+.wcard--locked .wcard__balance b { filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25)) drop-shadow(0 0 14px rgb(255 212 59 / 0.45)); }
+.wcard__lock { padding: 0.22rem 0.6rem; border-radius: 999px; font-size: 0.6rem; font-weight: 900; letter-spacing: 0.1em; color: #3a2600; background: linear-gradient(135deg, #fff1b8, #ffd43b); box-shadow: 0 3px 10px rgb(0 0 0 / 0.25); }
+@keyframes wcardGlow { 0%, 100% { box-shadow: 0 18px 40px rgb(3 40 20 / 0.35), 0 0 0 0 rgb(255 212 59 / 0); } 50% { box-shadow: 0 18px 40px rgb(3 40 20 / 0.35), 0 0 0 6px rgb(255 212 59 / 0.35); } }
+
+.wl-claim-btn {
+  display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+  width: calc(100% - 2.5rem); max-width: 440px; height: 3.1rem; margin: 0.75rem 1.25rem 0;
+  border-radius: 16px; font-weight: 900; font-size: 1rem; color: #3a2600;
+  background: linear-gradient(180deg, #fff1b8 0%, #ffd43b 55%, #e9a800 100%);
+  box-shadow: 0 10px 24px rgb(233 168 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.6);
+  animation: wlPulse 1.6s ease-in-out infinite;
+}
+.wl-claim-btn:active { transform: scale(0.98); }
+@media (min-width: 640px) { .wl-claim-btn { margin-left: 2.5rem; margin-right: 2.5rem; } }
+@keyframes wlPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+
+.wl-claim__gift { width: 72px; height: 72px; margin: 0 auto; display: grid; place-items: center; border-radius: 22px; font-size: 40px; background: linear-gradient(135deg, #fff1b8, #ffd43b); animation: wlGift 1.8s ease-in-out infinite; }
+@keyframes wlGift { 0%, 100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(6deg) scale(1.06); } }
+.wl-tasks { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.55rem; text-align: left; }
+.wl-task { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.7rem 0.65rem 0.75rem; border-radius: 16px; background: var(--surface-2, var(--brand-soft)); border: 1.5px solid transparent; transition: border-color 0.2s, background 0.2s; }
+.wl-task.is-bad { border-color: #e8453c; background: rgb(232 69 60 / 0.08); animation: wlShake 0.4s ease; }
+.wl-task.is-done { border-color: rgb(67 206 131 / 0.6); }
+.wl-task__icon { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: #229ed9; }
+.wl-task--group .wl-task__icon { background: #2aabee; }
+.wl-task--instagram .wl-task__icon { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.wl-task__text { min-width: 0; flex: 1; display: grid; }
+.wl-task__text b { font-size: 0.9rem; font-weight: 800; color: var(--ink); }
+.wl-task__text small { font-size: 0.75rem; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-task.is-bad .wl-task__text small { color: #e8453c; font-weight: 800; }
+.wl-task__btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.25rem; height: 2.2rem; padding: 0 0.85rem; border-radius: 999px; font-size: 0.8rem; font-weight: 800; color: #fff; background: var(--brand); }
+.wl-task.is-done .wl-task__btn { color: var(--brand); background: transparent; box-shadow: inset 0 0 0 1.5px var(--brand); }
+@keyframes wlShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.wl-claim__error { margin-top: 0.75rem; font-size: 0.82rem; font-weight: 700; color: #e8453c; }
+.wl-claim__hint { margin-top: 0.55rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+
+/* Olindi — konfetti va sanoq */
+.wl-won { position: relative; }
+.wl-confetti { position: absolute; inset: -1.5rem -1rem auto; height: 26rem; overflow: hidden; pointer-events: none; }
+.wl-confetti i { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation-name: wlFall; animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); animation-fill-mode: forwards; }
+@keyframes wlFall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx), 26rem) rotate(calc(var(--r) + 540deg)); } }
+.wl-won__coin { width: 84px; height: 84px; margin: 0.25rem auto 0; display: grid; place-items: center; border-radius: 26px; font-size: 46px; background: linear-gradient(135deg, #fff1b8, #ffd43b 55%, #e9a800); box-shadow: 0 12px 30px rgb(233 168 0 / 0.4); animation: wlPop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes wlPop { 0% { transform: scale(0.2) rotate(-30deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.wl-won__title { margin-top: 0.8rem; font-size: 1.35rem; font-weight: 900; color: var(--ink); }
+.wl-won__sum { margin-top: 0.1rem; font-family: "Archivo Black", "Montserrat", sans-serif; font-size: 2.4rem; line-height: 1.1; color: var(--brand); }
+@media (prefers-reduced-motion: reduce) { .wcard--locked, .wl-claim-btn, .wl-claim__gift { animation: none; } .wl-confetti { display: none; } }

@@ -12,7 +12,7 @@ import type { ThemeMode } from '../utils/theme'
 import type { AppPage, Order, UserProfile } from '../types/domain'
 import { PageTitle } from '../components/layout/PageTitle'
 import { WalletCard } from '../components/wallet/WalletCard'
-import { WALLET_DEMO_BALANCE, WALLET_DEMO_EXPIRES } from '../components/wallet/demo'
+import { WALLET_DEMO_BALANCE, WALLET_DEMO_EXPIRES, WALLET_DEMO_LOCKED } from '../components/wallet/demo'
 
 type Option = {
   icon: LucideIcon
@@ -50,7 +50,9 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
 
   const photo = profile?.photo_url || tgUser?.photo_url
   const lastOrder = orders[0]
-  const walletBalance = profile?.walletBalance ?? WALLET_DEMO_BALANCE
+  // Bonus karta: profil yuklangach doim ko'rinadi; hali olinmagan bo'lsa — qulfda («Tasdiqlab olish»)
+  const walletBalance = profile ? profile.walletBalance ?? 0 : WALLET_DEMO_BALANCE
+  const walletClaimed = WALLET_DEMO_BALANCE !== undefined && !profile ? !WALLET_DEMO_LOCKED : !!profile?.walletClaimedAt
 
   const options: Option[] = [
     { icon: UserRound, titleKey: 'profile.personal', subKey: 'profile.personalSub', page: 'profile_edit' },
@@ -88,12 +90,13 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
         </IconButton>
       </header>
 
-      {/* Bonus karta — balans bor (admin tashlagan) bo'lsa */}
+      {/* Bonus karta — hali olinmagan bo'lsa qulfda, bosilsa obuna shartlari */}
       {typeof walletBalance === 'number' && (
         <WalletCard
           userId={Number(profile?.id || tgUser?.id || 2141064640)}
           holder={userName}
           balance={walletBalance}
+          claimed={walletClaimed}
           expiresAt={profile?.walletExpiresAt ?? WALLET_DEMO_EXPIRES}
           onShop={() => onNavigate('catalog')}
         />

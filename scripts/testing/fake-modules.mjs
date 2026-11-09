@@ -159,7 +159,7 @@ const TELEGRAM = String.raw`
   export async function deleteMessage(chatId, messageId) { sent().push({ kind: 'delete', chatId, messageId }); return true }
   export async function setKeyboard(chatId, messageId, rows) { sent().push({ kind: 'keyboard', chatId, messageId, rows }); return true }
   export async function sendBulk(ids, text) { for (const id of ids) sent().push({ kind: 'bulk', chatId: id, text }); return { sent: ids.length, failed: 0 } }
-  export async function telegramCall(method, body) { sent().push({ kind: 'call', method, body }); return { ok: true, result: {} } }
+  export async function telegramCall(method, body) { sent().push({ kind: 'call', method, body }); return globalThis.__tgCall ? globalThis.__tgCall(method, body) : { ok: true, result: {} } }
 `
 
 export async function resolve(specifier, context, next) {

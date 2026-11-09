@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { adminAuth, adminDb } from './_lib/firebase-admin.js'
 import { fail, requirePost } from './_lib/http.js'
 import { giveawayBoard } from './_lib/actions/giveaway.js'
+import { walletClaim } from './_lib/actions/wallet.js'
 
 /**
  * POST /api/promo   { code: string, subtotal: number }
@@ -31,6 +32,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
    * Konkurs (mini app kartasi): o'z ochkosi, o'rni, TOP. `join` — «Qatnashish».
    * Alohida funksiya ochilmadi — Vercel'da funksiyalar soni cheklangan.
    */
+  // Bonus karta: «Tasdiqlab olish» — kanal/guruh obunasi tekshiriladi, keyin summa tushadi
+  if (req.body?.kind === 'wallet-claim') {
+    try {
+      return res.status(200).json(await walletClaim(uid))
+    } catch (error) {
+      console.error('[promo] bonus:', error)
+      return fail(res, 500, 'Bonusni olib bo‘lmadi, birozdan keyin urinib ko‘ring')
+    }
+  }
+
   if (req.body?.kind === 'giveaway') {
     try {
       return res.status(200).json(await giveawayBoard(uid, req.body?.join === true))

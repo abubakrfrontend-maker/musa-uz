@@ -1,6 +1,6 @@
 import { adminDb } from '../firebase-admin.js'
 import type { Staff } from '../admin-auth.js'
-import { escapeHtml, sendMessage } from '../telegram.js'
+import { escapeHtml, sendMessage, telegramCall } from '../telegram.js'
 import { userLang, type Lang } from '../i18n.js'
 
 /**
@@ -18,10 +18,28 @@ import { userLang, type Lang } from '../i18n.js'
  * Shartlar (Abubakr, 2026-11-07): bonus tushgandan `validDays` (30) kun amal
  * qiladi (`users.walletExpiresAt`), faqat `minOrder` (200 000) dan katta
  * buyurtmada ishlatiladi. Muddati o'tgan qoldiq keyingi tashlashda qo'shilmaydi.
+ *
+ * «Tasdiqlab olish» (Abubakr, 2026-11-09): har mijoz `claimAmount` (50 000) ni
+ * bir marta o'zi oladi — Telegram kanal va guruhga obuna bo'lgach (bot
+ * getChatMember bilan tekshiradi). Instagram tekshirib bo'lmaydi — faqat havola.
+ * Olgan — `users.walletClaimedAt`.
  */
 
-export type WalletSettings = { enabled: boolean; perOrderMax: number; welcomeAmount: number; minOrder: number; validDays: number }
-export const WALLET_DEFAULTS: WalletSettings = { enabled: true, perOrderMax: 15000, welcomeAmount: 0, minOrder: 200000, validDays: 30 }
+export type WalletSettings = {
+  enabled: boolean; perOrderMax: number; welcomeAmount: number; minOrder: number; validDays: number
+  /** «Tasdiqlab olish» summasi (0 — o'chiq, standart; admin e'lon paytida yoqadi). */
+  claimAmount: number
+  /** Shartlardagi Instagram sahifa (bo'sh — qadam ko'rinmaydi). */
+  instagramUrl: string
+}
+export const WALLET_DEFAULTS: WalletSettings = { enabled: true, perOrderMax: 15000, welcomeAmount: 0, minOrder: 200000, validDays: 30, claimAmount: 0, instagramUrl: '' }
+
+/** Obuna tekshiriladigan joylar (bot ikkalasida ham admin). */
+export const CLAIM_CHATS = [
+  { key: 'channel', chat: '@musa_servise', url: 'https://t.me/musa_servise' },
+  { key: 'group', chat: '@musa_servis_group', url: 'https://t.me/musa_servis_group' },
+] as const
+const INSTAGRAM_RE = /^https:\/\/(www\.)?instagram\.com\/[\w.\-/?=&%]{1,200}$/
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_AMOUNT = 10_000_000
 
@@ -37,6 +55,8 @@ export function readWalletSettings(data: FirebaseFirestore.DocumentData | undefi
     welcomeAmount: money(data?.welcomeAmount, WALLET_DEFAULTS.welcomeAmount),
     minOrder: money(data?.minOrder, WALLET_DEFAULTS.minOrder),
     validDays: Math.min(366, Math.max(1, Math.round(Number(data?.validDays)) || WALLET_DEFAULTS.validDays)),
+    claimAmount: money(data?.claimAmount, WALLET_DEFAULTS.claimAmount),
+    instagramUrl: typeof data?.instagramUrl === 'string' && INSTAGRAM_RE.test(data.instagramUrl) ? data.instagramUrl : '',
   }
 }
 
@@ -132,7 +152,11 @@ export async function walletSave(actor: Staff, body: Record<string, unknown>) {
   if (minOrder < 0) throw new Error('Minimal buyurtma summasi noto‘g‘ri')
   const validDays = Math.round(Number(body.validDays))
   if (!Number.isFinite(validDays) || validDays < 1 || validDays > 366) throw new Error('Amal qilish muddati 1–366 kun bo‘lsin')
-  const settings: WalletSettings = { enabled: body.enabled !== false, perOrderMax, welcomeAmount, minOrder, validDays }
+  const claimAmount = money(body.claimAmount, -1)
+  if (claimAmount < 0) throw new Error('«Tasdiqlab olish» summasi noto‘g‘ri')
+  const instagramUrl = String(body.instagramUrl ?? '').trim()
+  if (instagramUrl && !INSTAGRAM_RE.test(instagramUrl)) throw new Error('Instagram havolasi https://instagram.com/... ko‘rinishida bo‘lsin')
+  const settings: WalletSettings = { enabled: body.enabled !== false, perOrderMax, welcomeAmount, minOrder, validDays, claimAmount, instagramUrl }
   const db = await adminDb()
   await db.collection('settings').doc('wallet').set({ ...settings, updatedAt: new Date().toISOString(), updatedBy: actor.name || actor.email })
   return { ok: true, settings }
@@ -242,4 +266,54 @@ export async function walletGrant(actor: Staff, body: Record<string, unknown>) {
     notified = res.ok
   }
   return { ok: true, id: snap.id, balance, notified }
+}
+
+// ── Mijoz: «Tasdiqlab olish» ─────────────────────────────────
+
+type TgMember = { status: string; is_member?: boolean }
+
+/** Kanal/guruh a'zosimi. Bot huquqi yetmasa (tekshirib bo'lmasa) — o'tkaziladi, jurnalga yoziladi. */
+async function isMember(chat: string, userId: number): Promise<boolean> {
+  const r = await telegramCall<TgMember>('getChatMember', { chat_id: chat, user_id: userId })
+  if (r.ok) {
+    const s = r.result.status
+    return s === 'member' || s === 'administrator' || s === 'creator' || (s === 'restricted' && r.result.is_member === true)
+  }
+  if (/user not found|participant|USER_ID_INVALID/i.test(r.error)) return false
+  console.warn('[wallet] a’zolik tekshirilmadi:', chat, r.error)
+  return true
+}
+
+/**
+ * Mijoz bonusni o'zi oladi (bir marta): kanal va guruh tekshiriladi,
+ * keyin `claimAmount` tushadi va muddat `validDays` kun.
+ * → { ok: true, amount, balance, expiresAt } | { ok: false, missing: ['channel'|'group'] }
+ */
+export async function walletClaim(uid: string) {
+  if (!/^\d{3,20}$/.test(uid)) throw new Error('Foydalanuvchi aniqlanmadi')
+  const db = await adminDb()
+  const settings = readWalletSettings((await db.collection('settings').doc('wallet').get()).data())
+  if (!settings.enabled || settings.claimAmount <= 0) return { ok: false as const, off: true, missing: [] as string[] }
+  const ref = db.collection('users').doc(uid)
+  const before = (await ref.get()).data()
+  if (before?.courier === true) return { ok: false as const, off: true, missing: [] as string[] }
+  if (before?.walletClaimedAt) {
+    return { ok: true as const, already: true, amount: 0, balance: liveBalance(before), expiresAt: String(before.walletExpiresAt ?? '') }
+  }
+
+  const checks = await Promise.all(CLAIM_CHATS.map(async (c) => ((await isMember(c.chat, Number(uid))) ? null : c.key)))
+  const missing = checks.filter((k): k is (typeof CLAIM_CHATS)[number]['key'] => k !== null)
+  if (missing.length) return { ok: false as const, missing }
+
+  const at = new Date().toISOString()
+  const expiresAt = expiryFrom(settings)
+  const result = await db.runTransaction(async (tx) => {
+    const user = (await tx.get(ref)).data() ?? {}
+    if (user.walletClaimedAt) return { already: true, balance: liveBalance(user), expiresAt: String(user.walletExpiresAt ?? '') }
+    const balance = liveBalance(user) + settings.claimAmount
+    tx.set(ref, { walletBalance: balance, walletExpiresAt: expiresAt, walletClaimedAt: at, walletInit: true }, { merge: true })
+    tx.set(db.collection('wallet_tx').doc(), { userId: uid, amount: settings.claimAmount, type: 'claim', at, balanceAfter: balance })
+    return { already: false, balance, expiresAt }
+  })
+  return { ok: true as const, already: result.already, amount: result.already ? 0 : settings.claimAmount, balance: result.balance, expiresAt: result.expiresAt }
 }
