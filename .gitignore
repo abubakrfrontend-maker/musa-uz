@@ -32,3 +32,6 @@ __pycache__/
 
 # Bot: yozilmay qolgan START navbati
 bot/pending_starts.jsonl
+
+# Railway server bundle
+server-dist/
