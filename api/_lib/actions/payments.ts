@@ -12,6 +12,7 @@ import {
   AWAITING_PAYMENT, adminTargets, applyStatusEffects, bumpOrdersSignal, notifyNewOrder,
   sendLiveStatus, type OrderDoc,
 } from './orders.js'
+import { DEFAULT_SITE_URL } from '../site.js'
 import { pushOrderSafe } from './linko-orders.js'
 
 /**
@@ -129,7 +130,7 @@ export function siteUrl(): string {
   } catch {
     // pastdagi zaxira
   }
-  return 'https://musa-delivery.vercel.app'
+  return DEFAULT_SITE_URL
 }
 
 /** To'lovdan keyin mijoz qaytadigan sahifa (api/payment.ts GET). */

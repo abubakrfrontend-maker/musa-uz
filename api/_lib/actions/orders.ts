@@ -11,6 +11,7 @@ import { courierPhone, shiftActive } from '../courier-staff.js'
 import { orderLabel } from '../order-number.js'
 import { queueReviewRequest } from './reviews.js'
 import { refundWallet } from './wallet.js'
+import { DEFAULT_SITE_URL } from '../site.js'
 import { isCashPayment } from '../pay-method.js'
 
 /**
@@ -242,8 +243,7 @@ function routeButton(order: OrderDoc) {
  * qayta yoziladi.
  */
 export function panelUrl(hashPath: string): string | null {
-  const base = process.env.ADMIN_PANEL_URL || ''
-  if (!base) return null
+  const base = process.env.ADMIN_PANEL_URL || process.env.MINI_APP_URL || DEFAULT_SITE_URL
 
   /*
    * ADMIN_PANEL_URL qo'lda sozlanadi, shuning uchun uchta ko'rinishga
@@ -816,11 +816,11 @@ export function miniAppUrl(): string | null {
   const direct = process.env.MINI_APP_URL
   if (direct) return direct.replace(/\/+$/, '')
   const panel = process.env.ADMIN_PANEL_URL
-  if (!panel) return null
+  if (!panel) return DEFAULT_SITE_URL
   try {
     return new URL(panel).origin
   } catch {
-    return null
+    return DEFAULT_SITE_URL
   }
 }
 

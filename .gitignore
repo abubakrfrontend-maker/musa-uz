@@ -35,3 +35,4 @@ bot/pending_starts.jsonl
 
 # Railway server bundle
 server-dist/
+railway.env
