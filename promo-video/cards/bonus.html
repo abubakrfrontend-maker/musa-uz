@@ -1,0 +1,74 @@
+<!doctype html>
+<!--
+  Bot «🎁 50 000 so'm» tugmasi rasmi (1080×1350, 4:5).
+  node scripts/card.mjs → bot/assets/bonus-50k-uz.jpg, bonus-50k-ru.jpg
+  Til: ?lang=ru. Rasmlar — public/howto/*.png (foydalanuvchining 3D rasmlari).
+-->
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Instrument+Serif:ital@1&display=block" rel="stylesheet" />
+<style>
+  :root { --g1: #0b7a3e; --g2: #0a5c30; --lime: #c6f24e; --ink: #0d2416; }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; background: #eef7ef; }
+  body { font-family: Manrope, sans-serif; color: var(--ink); position: relative; }
+  .bg { position: absolute; inset: 0;
+    background:
+      radial-gradient(700px 520px at 85% 8%, rgba(46, 204, 113, 0.28), transparent 70%),
+      radial-gradient(760px 600px at 8% 96%, rgba(198, 242, 78, 0.55), transparent 70%),
+      linear-gradient(180deg, #f6fbf6 0%, #e7f4e8 100%); }
+  .arc { position: absolute; left: -200px; right: -200px; top: 250px; height: 900px; border-radius: 50%;
+    border: 2px solid rgba(11, 122, 62, 0.08); }
+  .logo { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); height: 104px;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.15)); }
+  .head { position: absolute; top: 225px; left: 0; right: 0; text-align: center; }
+  .sub { font-size: 64px; font-weight: 800; letter-spacing: -1px; }
+  .amount { font-size: 196px; font-weight: 800; letter-spacing: -8px; line-height: 0.95; margin-top: 6px;
+    background: linear-gradient(180deg, #13a150 0%, #0a6b35 100%); -webkit-background-clip: text; color: transparent;
+    filter: drop-shadow(0 8px 0 rgba(198, 242, 78, 0.55)); }
+  .som { font-family: 'Instrument Serif', serif; font-style: italic; font-size: 120px; line-height: 1; margin-top: -4px; }
+  .pill { display: inline-block; margin-top: 22px; padding: 14px 46px 20px; border-radius: 30px; transform: rotate(-3deg);
+    background: linear-gradient(180deg, #13a150, #0a6b35); color: #fff; font-size: 84px; font-weight: 800; letter-spacing: -1px;
+    box-shadow: 0 18px 40px rgba(10, 92, 48, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.25); }
+  .a { position: absolute; filter: drop-shadow(0 26px 30px rgba(10, 60, 30, 0.28)); }
+  .steps { position: absolute; left: 60px; right: 60px; bottom: 60px; padding: 30px 36px; border-radius: 36px;
+    background: rgba(255, 255, 255, 0.82); box-shadow: 0 20px 50px rgba(10, 60, 30, 0.14); display: flex; gap: 22px; align-items: center; }
+  .steps b { flex: none; font-size: 30px; font-weight: 800; color: #fff; background: var(--g1); border-radius: 18px; padding: 10px 18px; }
+  .row { display: flex; gap: 16px; flex: 1; justify-content: space-between; }
+  .st { font-size: 27px; font-weight: 700; line-height: 1.2; display: flex; gap: 10px; align-items: center; }
+  .st i { font-style: normal; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--lime); color: var(--ink); font-weight: 800; font-size: 26px; }
+</style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="arc"></div>
+  <img class="logo" src="../public/howto/logo.png" />
+  <img class="a" src="../public/howto/sparkle.png" style="width:110px; left:850px; top:300px; transform:rotate(12deg)" />
+  <img class="a" src="../public/howto/sparkle.png" style="width:70px; left:120px; top:470px; transform:rotate(-14deg); opacity:.9" />
+  <div class="head">
+    <div class="sub" data-i18n="sub">Sizga</div>
+    <div class="amount">50 000</div>
+    <div class="som" data-i18n="som">so‘m</div>
+    <div class="pill" data-i18n="pill">sovg‘a!</div>
+  </div>
+  <img class="a" src="../public/howto/gift.png" style="width:330px; left:40px; top:760px; transform:rotate(-8deg)" />
+  <img class="a" src="../public/howto/coins.png" style="width:290px; left:760px; top:800px; transform:rotate(6deg)" />
+  <img class="a" src="../public/howto/money.png" style="width:220px; left:800px; top:560px; transform:rotate(14deg)" />
+  <div class="steps">
+    <b data-i18n="steps">3 qadam</b>
+    <div class="row">
+      <div class="st"><i>1</i><span data-i18n="s1">Botga<br>kiring</span></div>
+      <div class="st"><i>2</i><span data-i18n="s2">Profil →<br>«Olish»</span></div>
+      <div class="st"><i>3</i><span data-i18n="s3">Kanal va<br>guruhga obuna</span></div>
+    </div>
+  </div>
+<script>
+  const RU = { sub: 'Вам в подарок', som: 'сум', pill: 'бонус!', steps: '3 шага', s1: 'Зайдите<br>в бота', s2: 'Профиль →<br>«Получить»', s3: 'Подписка на<br>канал и группу' }
+  if (new URLSearchParams(location.search).get('lang') === 'ru')
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = RU[el.dataset.i18n] })
+</script>
+</body>
+</html>

@@ -506,6 +506,75 @@ def record_start(user_id: int, source: str, username: str | None = None,
     return is_new
 
 
+# ─── Bonus karta («💰 50 000 so'm» tugmasi) ─────────────────────
+# Sozlama: settings/wallet (admin #/wallet). Server mantiqi —
+# api/_lib/actions/wallet.ts (walletClaim). Bot faqat O'QIYDI: bonusni
+# tushirish mini app'dagi «Tekshirish» orqali (kanal/guruh a'zoligi).
+
+_wallet_cache: dict = {"at": 0.0, "data": None}
+
+
+def _money(value, default: int) -> int:
+    try:
+        n = int(round(float(value)))
+        return n if n >= 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def get_wallet_settings() -> dict:
+    """settings/wallet, 5 daqiqa kesh (har /start da bazaga bormaslik uchun)."""
+    import time as _time
+    now = _time.time()
+    if _wallet_cache["data"] is not None and now - _wallet_cache["at"] < 300:
+        return _wallet_cache["data"]
+    try:
+        snap = db.collection("settings").document("wallet").get()
+        raw = snap.to_dict() if snap.exists else {}
+    except Exception as e:
+        print(f"[ERR] get_wallet_settings: {e}")
+        if _wallet_cache["data"] is not None:
+            return _wallet_cache["data"]
+        raw = {}
+    data = {
+        "enabled": raw.get("enabled", True) is not False,
+        "claimAmount": _money(raw.get("claimAmount"), 0),
+        "perOrderMax": _money(raw.get("perOrderMax"), 15000),
+        "minOrder": _money(raw.get("minOrder"), 200000),
+        "validDays": _money(raw.get("validDays"), 30),
+    }
+    _wallet_cache.update(at=now, data=data)
+    return data
+
+
+def bonus_state(user_id: int) -> dict:
+    """
+    Mijoz uchun bonus holati:
+      {"active": bool, "amount": int, "claimed": bool, "balance": int, "expiresAt": str|None}
+    active — taklif yoqilgan va mijozga tegishli (kuryerlarga emas).
+    """
+    s = get_wallet_settings()
+    user = get_user(user_id) or {}
+    amount = s["claimAmount"] if s["claimAmount"] > 0 else _money(user.get("walletOffer"), 0)
+    claimed = bool(user.get("walletClaimedAt"))
+    expires = user.get("walletExpiresAt") if isinstance(user.get("walletExpiresAt"), str) else None
+    balance = _money(user.get("walletBalance"), 0)
+    if expires:
+        try:
+            if datetime.fromisoformat(expires.replace("Z", "+00:00")) < datetime.now(timezone.utc):
+                balance = 0
+        except ValueError:
+            pass
+    return {
+        "active": s["enabled"] and amount > 0 and user.get("courier") is not True,
+        "amount": amount,
+        "claimed": claimed,
+        "balance": balance,
+        "expiresAt": expires,
+        "settings": s,
+    }
+
+
 def get_giveaway_public() -> dict:
     """Konkursning ochiq qismi (settings/giveaway) — sovg'a nomi va h.k."""
     try:

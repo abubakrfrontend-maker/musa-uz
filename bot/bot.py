@@ -19,7 +19,7 @@ from aiogram.types import (
     Message, WebAppInfo, InlineKeyboardButton,
     InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton,
     MenuButtonWebApp, CallbackQuery, ChatMemberUpdated, Poll,
-    InputMediaPhoto, InputMediaVideo,
+    InputMediaPhoto, InputMediaVideo, FSInputFile,
 )
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -75,6 +75,11 @@ def main_kb(admin: bool = False, lang: str = tr.DEFAULT):
         [KeyboardButton(text=tr.button("orders", lang)), KeyboardButton(text=tr.button("giveaway", lang))],
         [KeyboardButton(text=tr.button("contact", lang)), KeyboardButton(text=tr.button("help", lang))]
     ]
+    # «💰 50 000 so'm bonus» — taklif yoqilgan bo'lsa, katalogdan keyin (kesh 5 daqiqa)
+    wallet = db.get_wallet_settings()
+    if wallet["enabled"] and wallet["claimAmount"] > 0:
+        label = tr.button("bonus", lang).format(amount=tr.money(wallet["claimAmount"], lang))
+        rows.insert(1, [KeyboardButton(text=label)])
     # Admin panel tugmasi FAQAT adminlarda: oddiy mijoz uni umuman
     # ko'rmaydi. Bosilganda panel shu yerning o'zida ochiladi.
     if admin:
@@ -1039,8 +1044,90 @@ async def send_welcome(message: Message, user, admin: bool, lang: str):
     if admin:
         await message.answer(PANEL_TEXT, reply_markup=panel_kb())
 
+    # Bonusni hali olmaganlarga har /start da eslatma (olganlarga — hech narsa)
+    await send_bonus(message, user.id, lang, reminder=True)
+
     # Telefon raqami bu yerda so'ralmaydi — mijoz uni buyurtma berishda
     # rasmiylashtirish formasida o'zi yozadi.
+
+
+# ─── 💰 Bonus karta ───────────────────────────────────────────
+
+BONUS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+# Rasm bir marta yuklanadi, keyin Telegram file_id bilan qayta yuboriladi
+_bonus_photo: dict[str, str] = {}
+
+
+def bonus_kb(lang: str, amount: int | None) -> InlineKeyboardMarkup:
+    """Olmagan — «🎁 50 000 so'mni olish» (oyna darhol ochiladi), olgan — kartani ochish."""
+    if amount:
+        text, url = tr.t("bonus_btn", lang, amount=tr.money(amount, lang)), f"{MINI_APP_URL}?page=profile&wallet=claim"
+    else:
+        text, url = tr.t("bonus_card_btn", lang), f"{MINI_APP_URL}?page=profile"
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text=text, web_app=WebAppInfo(url=url), style="success",
+    )]])
+
+
+def _date_tashkent(iso: str | None) -> str | None:
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() + 5 * 3600
+        return datetime.fromtimestamp(dt, tz=timezone.utc).strftime("%d.%m.%Y")
+    except ValueError:
+        return None
+
+
+async def send_bonus(message: Message, user_id: int, lang: str, reminder: bool = False):
+    """
+    «💰 Bonus» tugmasi va /start eslatmasi.
+    reminder=True — faqat bonusni hali OLMAGAN va taklif yoqilgan bo'lsa yuboradi, xato jim.
+    """
+    try:
+        st = await asyncio.to_thread(db.bonus_state, user_id)
+    except Exception as e:
+        logger.warning(f"[BONUS] holat olinmadi {user_id}: {e}")
+        if not reminder:
+            await message.answer(tr.t("gw_error", lang))
+        return
+    s = st["settings"]
+    terms = dict(min_order=tr.money(s["minOrder"], lang), per_order=tr.money(s["perOrderMax"], lang))
+
+    if st["claimed"]:
+        if reminder:
+            return
+        date = _date_tashkent(st["expiresAt"])
+        until = tr.t("bonus_until", lang, date=date) if date and st["balance"] > 0 else ""
+        await message.answer(
+            tr.t("bonus_claimed", lang, balance=tr.money(st["balance"], lang), until=until, **terms),
+            reply_markup=bonus_kb(lang, None),
+        )
+        return
+    if not st["active"]:
+        if not reminder:
+            await message.answer(tr.t("bonus_off", lang))
+        return
+
+    caption = tr.t("bonus_card", lang, amount=tr.money(st["amount"], lang), days=s["validDays"], **terms)
+    kb = bonus_kb(lang, st["amount"])
+    lang = tr.normalize(lang)
+    try:
+        photo = _bonus_photo.get(lang) or FSInputFile(os.path.join(BONUS_DIR, f"bonus-50k-{lang}.jpg"))
+        sent = await message.answer_photo(photo, caption=caption, reply_markup=kb)
+        if sent.photo:
+            _bonus_photo[lang] = sent.photo[-1].file_id
+    except Exception as e:
+        # Rasm topilmasa yoki yuborilmasa — matn baribir boradi
+        logger.warning(f"[BONUS] rasm yuborilmadi: {e}")
+        _bonus_photo.pop(lang, None)
+        await message.answer(caption, reply_markup=kb)
+
+
+@dp.message(F.text.startswith(tr.BONUS_PREFIX) | F.text.in_({"/bonus", "/bonus@" + BOT_USERNAME}))
+async def handle_bonus(message: Message):
+    lang = tr.normalize(db.get_user_language(message.from_user.id))
+    await send_bonus(message, message.from_user.id, lang)
 
 
 # ─── Til tanlash ──────────────────────────────────────────────

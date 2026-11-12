@@ -29,7 +29,16 @@ BUTTONS = {
     "help": {"uz": "ℹ️ Yordam", "ru": "ℹ️ Помощь"},
     "phone": {"uz": "📱 Raqamni yuborish", "ru": "📱 Отправить номер"},
     "giveaway": {"uz": "🎁 Konkurs", "ru": "🎁 Конкурс"},
+    # Summa settings/wallet dan qo'yiladi; handler «💰» bilan boshlanishini tanidi
+    "bonus": {"uz": "💰 {amount} bonus", "ru": "💰 Бонус {amount}"},
 }
+BONUS_PREFIX = "💰"
+
+
+def money(amount: int, lang: str = DEFAULT) -> str:
+    """50000 → «50 000 so'm» / «50 000 сум»."""
+    unit = "сум" if normalize(lang) == "ru" else "so'm"
+    return f"{int(amount):,}".replace(",", " ") + f" {unit}"
 
 
 def button(key: str, lang: str = DEFAULT) -> str:
@@ -144,6 +153,47 @@ TEXTS = {
     "gw_error": {
         "uz": "Hozir ma'lumotni olib bo'lmadi. Birozdan keyin qayta urinib ko'ring.",
         "ru": "Сейчас не удалось получить данные. Попробуйте чуть позже.",
+    },
+
+    # ── 💰 Bonus karta (tugma va /start eslatmasi) ──
+    "bonus_card": {
+        "uz": (
+            "🎁 <b>Sizga {amount} sovg'a!</b>\n\n"
+            "Bonus kartangizga <b>{amount}</b> tushishi uchun 3 qadam:\n"
+            "1️⃣ Pastdagi «🎁 {amount}ni olish» tugmasini bosing\n"
+            "2️⃣ Telegram kanal va guruhimizga obuna bo'ling\n"
+            "3️⃣ «Tekshirish va olish» ni bosing — pul darhol kartangizda ✅\n\n"
+            "<i>Shartlar: bonus {days} kun amal qiladi. Buyurtma kamida {min_order} bo'lsa, "
+            "har safar {per_order} gacha ishlatiladi.</i>"
+        ),
+        "ru": (
+            "🎁 <b>Вам в подарок {amount}!</b>\n\n"
+            "Чтобы <b>{amount}</b> поступили на бонусную карту — 3 шага:\n"
+            "1️⃣ Нажмите кнопку «🎁 Получить {amount}» ниже\n"
+            "2️⃣ Подпишитесь на наш Telegram-канал и группу\n"
+            "3️⃣ Нажмите «Проверить и получить» — деньги сразу на карте ✅\n\n"
+            "<i>Условия: бонус действует {days} дней, списывается до {per_order} "
+            "с каждого заказа от {min_order}.</i>"
+        ),
+    },
+    "bonus_btn": {"uz": "🎁 {amount}ni olish", "ru": "🎁 Получить {amount}"},
+    "bonus_claimed": {
+        "uz": (
+            "✅ <b>Siz bonusni olgansiz!</b>\n\n"
+            "💳 Bonus kartangizda: <b>{balance}</b>{until}\n\n"
+            "Buyurtma kamida {min_order} bo'lsa, har safar {per_order} gacha ishlating 🛒"
+        ),
+        "ru": (
+            "✅ <b>Вы уже получили бонус!</b>\n\n"
+            "💳 На бонусной карте: <b>{balance}</b>{until}\n\n"
+            "Используйте до {per_order} в каждом заказе от {min_order} 🛒"
+        ),
+    },
+    "bonus_until": {"uz": "\n⏳ Amal qiladi: <b>{date}</b> gacha", "ru": "\n⏳ Действует до <b>{date}</b>"},
+    "bonus_card_btn": {"uz": "💳 Bonus kartani ochish", "ru": "💳 Открыть бонусную карту"},
+    "bonus_off": {
+        "uz": "Hozircha bonus taklifi yo'q. Yangiliklarni kuzatib boring! 🙂",
+        "ru": "Сейчас бонусного предложения нет. Следите за новостями! 🙂",
     },
 
     # ── /start ──
