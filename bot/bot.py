@@ -37,6 +37,7 @@ from admins import all_admins, is_admin, can_open_panel
 import firebase_db as db
 from source_tracking import parse_start_source
 import i18n as tr
+import ai_assistant as ai
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -63,6 +64,23 @@ class PaymentUpload(StatesGroup):
 
 class ReviewUpload(StatesGroup):
     waiting = State()
+
+
+# ─── MUSA assistenti (Gemini) — @musa_servis_group ────────────
+# Birinchi handler: guruh xabarlari boshqa handlerlarga tushmasin.
+# GEMINI_API_KEY bo'lmasa o'chiq (is_target False).
+
+async def notify_admins_ai(text: str) -> None:
+    for admin_id in all_admins():
+        try:
+            await bot.send_message(admin_id, text, disable_web_page_preview=True)
+        except Exception as e:
+            logger.info(f"[AI] adminga xabar ketmadi ({admin_id}): {e}")
+
+
+@dp.message(F.func(ai.is_target))
+async def on_group_message(message: Message):
+    await ai.handle_group_message(bot, message, can_open_panel, notify_admins_ai)
 
 
 # ─── Klaviaturalar ────────────────────────────────────────────
