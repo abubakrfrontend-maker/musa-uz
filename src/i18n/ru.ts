@@ -338,6 +338,8 @@ export const ru: Record<TranslationKey, string> = {
   'theme.dark': 'Тёмная',
   'profile.language': 'Язык',
   'profile.languageSub': 'Изменить язык приложения',
+  'profile.developer': 'О разработчике',
+  'profile.developerSub': 'Закажите бота, приложение, сайт или систему',
   'profile.help': 'Помощь и поддержка',
   'profile.helpSub': 'Вопросы и ответы',
   'profile.firstName': 'Имя',

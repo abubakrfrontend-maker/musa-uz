@@ -345,6 +345,8 @@ export const uz = {
   'theme.dark': "Qorong'i",
   'profile.language': 'Til',
   'profile.languageSub': "Ilova tilini o'zgartirish",
+  'profile.developer': 'Dasturchi haqida',
+  'profile.developerSub': 'Bot, ilova, sayt yoki tizim buyurtma qiling',
   'profile.help': "Yordam va qo'llab-quvvatlash",
   'profile.helpSub': 'Savollar va javoblar',
   'profile.firstName': 'Ismingiz',

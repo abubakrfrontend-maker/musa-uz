@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { datedNumber } from '../utils/order-label'
-import { Bell, Bike, ChevronRight, CircleHelp, ClipboardList, Languages, MapPin, Moon, Star, Sun, UserRound } from 'lucide-react'
+import { Bell, Bike, ChevronRight, CircleHelp, ClipboardList, Code2, Languages, MapPin, Moon, Star, Sun, UserRound } from 'lucide-react'
+import { useState } from 'react'
 import { formatPrice } from '../data'
 import { formatOrderDate } from '../utils/date'
 import { IconButton } from '../components/ui/IconButton'
@@ -12,6 +13,7 @@ import type { ThemeMode } from '../utils/theme'
 import type { AppPage, Order, UserProfile } from '../types/domain'
 import { PageTitle } from '../components/layout/PageTitle'
 import { WalletCard } from '../components/wallet/WalletCard'
+import { DeveloperSheet } from '../components/profile/DeveloperSheet'
 import { WALLET_DEMO_BALANCE, WALLET_DEMO_EXPIRES, WALLET_DEMO_LOCKED } from '../components/wallet/demo'
 
 type Option = {
@@ -19,6 +21,8 @@ type Option = {
   titleKey: TranslationKey
   subKey: TranslationKey
   page?: AppPage
+  /** Sahifa o'rniga — shu yerda ochiladigan oyna. */
+  action?: () => void
   value?: string
 }
 
@@ -37,6 +41,7 @@ type Props = {
 
 export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme, onNavigate, onNotify, onOpenCourier }: Props) {
   const { t, lang } = useI18n()
+  const [devOpen, setDevOpen] = useState(false)
   const tgUser = getTelegramUser()
 
   const userName = profile?.first_name
@@ -66,6 +71,7 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
       page: 'language',
       value: lang === 'ru' ? 'Русский' : "O'zbekcha",
     },
+    { icon: Code2, titleKey: 'profile.developer', subKey: 'profile.developerSub', action: () => setDevOpen(true) },
     { icon: CircleHelp, titleKey: 'profile.help', subKey: 'profile.helpSub', page: 'support' as const },
   ]
 
@@ -241,10 +247,10 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
             </span>
           </button>
 
-          {options.map(({ icon: Icon, titleKey, subKey, page, value }, index) => (
+          {options.map(({ icon: Icon, titleKey, subKey, page, action, value }, index) => (
             <button
               key={titleKey}
-              onClick={() => (page ? onNavigate(page) : onNotify(`${t(titleKey)} — ${t('common.soon')}`))}
+              onClick={() => (action ? action() : page ? onNavigate(page) : onNotify(`${t(titleKey)} — ${t('common.soon')}`))}
               className={'profile-option ' + (index === options.length - 1 ? 'border-0' : '')}
             >
               <span
@@ -265,6 +271,8 @@ export function ProfilePage({ profile, orders, ordersReady, theme, onToggleTheme
           ))}
         </div>
       </section>
+
+      <DeveloperSheet open={devOpen} onClose={() => setDevOpen(false)} />
     </>
   )
 }
