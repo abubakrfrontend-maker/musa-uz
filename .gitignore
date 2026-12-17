@@ -36,3 +36,6 @@ bot/pending_starts.jsonl
 # Railway server bundle
 server-dist/
 railway.env
+
+# Railway ko'chirish uchun maxfiy bloklar (2026-12-17)
+railway-new-*.env
