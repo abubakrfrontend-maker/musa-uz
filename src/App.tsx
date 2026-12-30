@@ -7,6 +7,8 @@ import { CartPrompt } from './components/cart/CartPrompt'
 import { AddressPrompt } from './components/address/AddressPrompt'
 import { SplashAd } from './components/promo/SplashAd'
 import { FreeDeliverySheet } from './components/promo/FreeDeliveryTimer'
+import { HolidayNotice } from './components/promo/HolidayNotice'
+import { holidayNoticeActive, watchNoticeReturns } from './utils/holiday-notice'
 import { enableTimerDemo, loadTimerConfig, startTimerIfDue } from './lib/delivery-timer'
 import { useTimerEnabled } from './hooks/use-delivery-timer'
 import { playWelcomeVoice, watchWelcomeReturns } from './utils/welcome-voice'
@@ -73,6 +75,8 @@ function App() {
   const { lang, setLang } = useI18n()
   // «Kuryer qayerda» — ochiq xarita (buyurtma id si)
   const [trackOrderId, setTrackOrderId] = useState<string | null>(null)
+  // Dam olish kunlari xabari — har kirishda, intro/reklama tugagach
+  const [noticeOpen, setNoticeOpen] = useState(false)
   // Admin panelda kuryer qilib qo'shilganlarga — kuryer sahifasi
   const courier = useCourierMode(shop.userProfile)
 
@@ -101,18 +105,19 @@ function App() {
   // Do'konda «Kuryer qayerda» xaritasi ochiq bo'lsa — avval uni yopadi.
   useEffect(() => {
     if (courier.active) return undefined
+    if (noticeOpen) return setupBackButton(() => setNoticeOpen(false))
     return setupBackButton(trackOrderId ? () => setTrackOrderId(null) : shop.goBack)
-  }, [courier.active, shop.goBack, trackOrderId])
+  }, [courier.active, shop.goBack, trackOrderId, noticeOpen])
 
   // Chap-o'ngga surish bilan asosiy sahifalar orasida yurish.
   // Oyna ochiq bo'lsa o'chiriladi — savat yoki qidiruv ustida surish
   // sahifani almashtirmasligi kerak.
   // Kuryer sahifasida do'kon sahifalari ko'rinmaydi — surish va orqaga
   // tugmasi ularni ko'rinmas holda almashtirib yurmasin
-  useSwipeNav(shop.page, shop.navigate, !courier.active && !shop.isCartOpen && !shop.isSearchOpen)
+  useSwipeNav(shop.page, shop.navigate, !courier.active && !noticeOpen && !shop.isCartOpen && !shop.isSearchOpen)
   useEffect(
-    () => toggleBackButton(!courier.active && (shop.canGoBack || trackOrderId !== null)),
-    [courier.active, shop.canGoBack, trackOrderId],
+    () => toggleBackButton(!courier.active && (shop.canGoBack || trackOrderId !== null || noticeOpen)),
+    [courier.active, shop.canGoBack, trackOrderId, noticeOpen],
   )
 
   // Profilda saqlangan til — botda yoki boshqa qurilmada tanlangani.
@@ -149,8 +154,13 @@ function App() {
   // qayta ochilganda ham — «har ochilganda» rejimida
   useEffect(() => watchWelcomeReturns(() => pageRef.current === 'home'), [])
   const introDone = useCallback(() => {
+    if (holidayNoticeActive()) setNoticeOpen(true)
     if (pageRef.current === 'home') playWelcomeVoice()
   }, [])
+  // Fonda turgan ilovaga qaytish ham kirish; buyurtma rasmiylashtirayotganni bo'lmaydi
+  useEffect(() => watchNoticeReturns(() => {
+    if (holidayNoticeActive() && pageRef.current !== 'checkout' && pageRef.current !== 'receipt') setNoticeOpen(true)
+  }), [])
 
   /*
    * Faqat dev: `?deliveryDemo` — «Kuryer yo'lda» kartochkasi va baho
@@ -183,7 +193,7 @@ function App() {
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('timerDemo')) enableTimerDemo()
     else if (shop.isAuthenticated) void loadTimerConfig()
   }, [shop.isAuthenticated])
-  const timerBlocked = adVisible || shop.loading || shop.askAddress || shop.checkoutDone || shop.isCartOpen
+  const timerBlocked = adVisible || noticeOpen || shop.loading || shop.askAddress || shop.checkoutDone || shop.isCartOpen
     || shop.cartPrompt !== null || shop.payingOrderId !== null || shop.otpOrder !== null || shop.isSearchOpen
   useEffect(() => {
     if (!timerOn || timerBlocked || shop.page !== 'home') return
@@ -328,12 +338,12 @@ function App() {
         {/* Kuryerni baholash — reklama va manzil taklifi yopilgach */}
         <CourierRatingSheet
           orders={trackedOrders}
-          blocked={adVisible || shop.askAddress || shop.checkoutDone || shop.isCartOpen || shop.payingOrderId !== null || shop.otpOrder !== null || timerSheet}
+          blocked={adVisible || noticeOpen || shop.askAddress || shop.checkoutDone || shop.isCartOpen || shop.payingOrderId !== null || shop.otpOrder !== null || timerSheet}
           submit={rateCourier}
         />
 
         {/* Yangi mijozga manzil taklifi — ilova ochilgach 2 soniyadan keyin */}
-        {shop.askAddress && !adVisible && (
+        {shop.askAddress && !adVisible && !noticeOpen && (
           <AddressPrompt
             onHere={() => shop.openAddresses('here')}
             onOther={() => shop.openAddresses('other')}
@@ -343,11 +353,14 @@ function App() {
 
         {/* «Yetkazib berish BEPUL» — taymer boshlangan zahoti */}
         <FreeDeliverySheet
-          open={timerSheet && !adVisible}
+          open={timerSheet && !adVisible && !noticeOpen}
           hasCart={shop.cartCount > 0}
           onShop={timerShop}
           onClose={() => setTimerSheet(false)}
         />
+
+        {/* Yangi yil dam olish kunlari — har kirishda, reklamadan keyin */}
+        <HolidayNotice open={noticeOpen && !adVisible} onClose={() => setNoticeOpen(false)} />
 
         {/* Ochilish reklamasi — admin panel → «Reklama banneri» */}
         <SplashAd
